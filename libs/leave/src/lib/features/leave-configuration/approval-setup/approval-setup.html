@@ -1,0 +1,81 @@
+@if (loading()) {
+  <div class="form-card loading"><mat-spinner diameter="32" aria-label="Loading approval setup" /></div>
+} @else if (loadFailed()) {
+  <div class="form-card">
+    <div class="empty-state">
+      <mat-icon>cloud_off</mat-icon>
+      <span class="empty-title">The approval setup could not be loaded</span>
+      <span class="empty-desc">Check that the Platinum Leave API is running, then try again.</span>
+      <button class="btn" type="button" (click)="load()"><mat-icon>refresh</mat-icon>Try again</button>
+    </div>
+  </div>
+} @else if (setup(); as saved) {
+  <section class="form-card">
+    <h2 class="form-section-title"><mat-icon>verified_user</mat-icon>Leave Master Approver</h2>
+    @if (!saved.isConfigured) {
+      <div class="form-banner-error" role="alert">
+        Save the <a routerLink="/configuration/leave/setup">Leave Setup</a> first; the Master Approver is stored with it.
+      </div>
+    }
+    <div class="form-group master-field">
+      <label for="masterApproverSearch">Position</label>
+      <app-position-picker
+        inputId="masterApproverSearch"
+        placeholder="Search for the Master Approver position…"
+        [options]="positionOptions()"
+        [selectedId]="masterApproverId()"
+        [disabled]="saving() || !saved.isConfigured"
+        (picked)="pick($event)"
+      />
+      @if (fieldError(); as error) {
+        <span class="form-error">{{ error }}</span>
+      } @else {
+        <span class="form-hint">
+          One position for the municipality. Whoever holds it (an active acting employee instead of the incumbent) may
+          approve or decline any pending leave, except their own, and cancel approved leave.
+          @if (masterApprover(); as master) {
+            @if (master.isVacant) {
+              <strong>The position is vacant with no acting appointment: nobody holds the authority now.</strong>
+            } @else {
+              Held today by {{ master.holderName }}{{ master.holderIsActing ? ' (acting)' : '' }}.
+            }
+          }
+        </span>
+      }
+    </div>
+
+    @if (history(); as entries) {
+      @if (entries.length === 0) {
+        <p class="form-hint">No changes recorded.</p>
+      } @else {
+        <ul class="master-history">
+          @for (entry of entries; track entry.id) {
+            <li>
+              {{ entry.changedDate | date: 'dd/MM/yyyy HH:mm' }} · {{ entry.changedByName ?? 'User ' + entry.changedBy }}:
+              {{ entry.previousPosition ?? 'none' }} → {{ entry.position ?? 'none' }}
+            </li>
+          }
+        </ul>
+      }
+    }
+
+    <app-error-popup [message]="saveError()" (dismissed)="saveError.set(null)" />
+
+    <div class="form-actions">
+      @if (saved.isConfigured) {
+        <button class="btn btn-sm history-toggle" type="button" (click)="toggleHistory()">
+          <mat-icon>history</mat-icon>{{ history() ? 'Hide changes' : 'Show changes' }}
+        </button>
+      }
+      <span class="spacer"></span>
+      <button class="btn" type="button" [disabled]="!dirty() || saving()" (click)="discard()">Discard</button>
+      <button class="btn btn-primary" type="button" [disabled]="!dirty() || saving() || !saved.isConfigured" (click)="save()">
+        <mat-icon>save</mat-icon>{{ saving() ? 'Saving…' : 'Save Master Approver' }}
+      </button>
+    </div>
+  </section>
+
+  <section class="form-card methods-card">
+    <app-approval-methods />
+  </section>
+}

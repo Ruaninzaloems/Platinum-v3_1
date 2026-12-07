@@ -1,0 +1,205 @@
+<div class="page-header no-print">
+  <div class="page-header-text">
+    <h1 class="page-title">{{ definition.title }}</h1>
+    <p class="page-subtitle">{{ definition.subtitle }}</p>
+  </div>
+</div>
+
+<form class="form-card rp-filters no-print" [formGroup]="form" (ngSubmit)="run()">
+  <div class="rp-grid">
+    @if (definition.dates === 'range') {
+      <div class="form-group">
+        <label for="rpFrom">{{ definition.fromLabel }} <span class="required">*</span></label>
+        <div class="date-field">
+          <input id="rpFrom" class="form-control" formControlName="from" [matDatepicker]="fromPicker" placeholder="dd/mm/yyyy" autocomplete="off" />
+          <mat-datepicker-toggle [for]="fromPicker" />
+          <mat-datepicker #fromPicker />
+        </div>
+      </div>
+    }
+    <div class="form-group">
+      <label for="rpTo">{{ definition.toLabel }} <span class="required">*</span></label>
+      <div class="date-field">
+        <input id="rpTo" class="form-control" formControlName="to" [matDatepicker]="toPicker" placeholder="dd/mm/yyyy" autocomplete="off" />
+        <mat-datepicker-toggle [for]="toPicker" />
+        <mat-datepicker #toPicker />
+      </div>
+    </div>
+    <div class="form-group">
+      <label for="rpSearch">Employee</label>
+      <input id="rpSearch" class="form-control" formControlName="search" placeholder="All, or employee number or name" autocomplete="off" />
+    </div>
+    <div class="form-group">
+      <label for="rpDepartment">Department</label>
+      <select id="rpDepartment" class="form-control" formControlName="departmentId">
+        <option [ngValue]="null">All</option>
+        @for (d of filters()?.departments ?? []; track d.id) {
+          <option [ngValue]="d.id">{{ d.name }}</option>
+        }
+      </select>
+    </div>
+    <div class="form-group">
+      <label for="rpDivision">Division</label>
+      <select id="rpDivision" class="form-control" formControlName="divisionId">
+        <option [ngValue]="null">All</option>
+        @for (d of divisions(); track d.id) {
+          <option [ngValue]="d.id">{{ d.name }}</option>
+        }
+      </select>
+    </div>
+    <div class="form-group">
+      <label for="rpCycle">Cycle</label>
+      <select id="rpCycle" class="form-control" formControlName="cycleId">
+        <option [ngValue]="null">All</option>
+        @for (c of filters()?.cycles ?? []; track c.id) {
+          <option [ngValue]="c.id">{{ c.name }}</option>
+        }
+      </select>
+    </div>
+    <div class="form-group">
+      <label for="rpScheme">Leave Scheme</label>
+      <select id="rpScheme" class="form-control" formControlName="leaveSchemeId">
+        <option [ngValue]="null">All</option>
+        @for (s of filters()?.leaveSchemes ?? []; track s.id) {
+          <option [ngValue]="s.id">{{ s.name }}</option>
+        }
+      </select>
+    </div>
+    <div class="form-group">
+      <label for="rpType">Leave Type</label>
+      <select id="rpType" class="form-control" formControlName="leaveTypeId">
+        <option [ngValue]="null">All</option>
+        @for (t of filters()?.leaveTypes ?? []; track t.id) {
+          <option [ngValue]="t.id">{{ t.name }}</option>
+        }
+      </select>
+    </div>
+    @if (definition.statusFilter) {
+      <div class="form-group">
+        <label for="rpStatus">Status</label>
+        <select id="rpStatus" class="form-control" formControlName="status">
+          <option [ngValue]="null">All</option>
+          @for (s of statuses; track s.value) {
+            <option [ngValue]="s.value">{{ s.label }}</option>
+          }
+        </select>
+      </div>
+    }
+  </div>
+
+  @if (loadError(); as message) {
+    <div class="form-banner-error" role="alert">{{ message }}</div>
+  }
+  <app-error-popup [message]="error()" [title]="errorTitle()" (dismissed)="error.set(null)" />
+
+  <div class="rp-actions">
+    <button class="btn btn-primary" type="submit" [disabled]="busy() !== null">
+      @if (busy() === 'run') {
+        <mat-spinner diameter="14" aria-label="Producing the report" />
+      } @else {
+        <mat-icon>description</mat-icon>
+      }
+      View report
+    </button>
+    <button class="btn" type="button" [disabled]="busy() !== null" (click)="exportExcel()">
+      @if (busy() === 'export') {
+        <mat-spinner diameter="14" aria-label="Creating the Excel file" />
+      } @else {
+        <mat-icon>table_view</mat-icon>
+      }
+      Export to Excel
+    </button>
+    <button class="btn" type="button" [disabled]="!report() || busy() !== null" (click)="print()">
+      <mat-icon>print</mat-icon>Print
+    </button>
+  </div>
+</form>
+
+@if (report(); as r) {
+  <section class="rp-report">
+    <header class="rp-print-head">
+      <div class="rp-org">
+        @if (r.organisationName) {
+          <span class="rp-org-name">{{ r.organisationName }}</span>
+        }
+        <span class="rp-title">{{ r.title }}</span>
+      </div>
+      <dl class="rp-criteria">
+        @for (c of r.criteria; track c.label) {
+          <div><dt>{{ c.label }}:</dt><dd>{{ c.value }}</dd></div>
+        }
+        <div><dt>User:</dt><dd>{{ userName() }}</dd></div>
+        <div><dt>Print Date:</dt><dd>{{ r.generatedAt | date: 'dd/MM/yyyy HH:mm' }}</dd></div>
+      </dl>
+    </header>
+
+    @for (note of r.notes; track $index) {
+      <p class="rp-note">{{ note }}</p>
+    }
+    <p class="rp-count">{{ r.rows.length }} {{ r.rows.length === 1 ? 'row' : 'rows' }}</p>
+
+    @if (r.totals.length) {
+      <div class="data-grid compact-grid rp-totals">
+        <table>
+          <thead>
+            <tr>
+              <th>Leave Type</th>
+              <th class="num">Rows</th>
+              <th class="num">Employees</th>
+              <th class="num">{{ r.totalsLabel }}</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (t of r.totals; track t.leaveType) {
+              <tr>
+                <td class="cell-strong">{{ t.leaveType }} <span class="text-muted">({{ t.unit }})</span></td>
+                <td class="num">{{ t.rows }}</td>
+                <td class="num">{{ t.employees }}</td>
+                <td class="num cell-strong">{{ t.units | number: '1.2-2' }}</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    }
+
+    @if (r.rows.length) {
+      <div class="rp-table-wrap">
+        <table class="rp-table">
+          <thead>
+            <tr>
+              @for (c of r.columns; track c.key) {
+                <th [class.num]="c.type === 'number'">{{ c.label }}</th>
+              }
+            </tr>
+          </thead>
+          <tbody>
+            @for (row of r.rows; track $index) {
+              <tr>
+                @for (c of r.columns; track c.key) {
+                  @let value = cell(row, c);
+                  @switch (c.type) {
+                    @case ('number') {
+                      <td class="num" [class.negative]="isNegative(value)">{{ value === null ? '' : ($any(value) | number: '1.2-2') }}</td>
+                    }
+                    @case ('date') {
+                      <td class="nowrap">{{ value === null ? '' : ($any(value) | date: 'dd/MM/yyyy') }}</td>
+                    }
+                    @default {
+                      <td>{{ value ?? '' }}</td>
+                    }
+                  }
+                }
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    } @else {
+      <div class="form-card empty-state">
+        <mat-icon>event_busy</mat-icon>
+        <span class="empty-title">Nothing to report for these filters</span>
+      </div>
+    }
+  </section>
+}

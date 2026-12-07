@@ -1,0 +1,142 @@
+<a class="back-link" routerLink="/leave-management/employee-schemes"
+  ><mat-icon>arrow_back</mat-icon>Employee Leave Schemes</a
+>
+
+<div class="form-card">
+  <div class="editor-header">
+    <div class="editor-title">
+      <h2>Import Leave Schemes from Excel</h2>
+      <span class="editor-sub">Assign schemes to many employees at once</span>
+    </div>
+  </div>
+
+  <ol class="steps">
+    <li>
+      <div>
+        <span class="step-title">Download the template</span>
+        <span class="form-hint"
+          >It lists every employee. Enter a Leave Scheme ID (see the Leave Schemes sheet) for each
+          employee to assign and leave the rest blank. The Start Date is prefilled and may be
+          changed.</span
+        >
+      </div>
+      <button class="btn" type="button" [disabled]="busy()" (click)="downloadTemplate()">
+        <mat-icon>download</mat-icon
+        >{{ busy() === 'template' ? 'Preparing…' : 'Download template' }}
+      </button>
+    </li>
+    <li>
+      <div>
+        <span class="step-title">Upload the completed file and check it</span>
+        <span class="form-hint"
+          >Nothing is saved yet. Only employees without an assignment can be imported; a scheme must
+          match the employee's Condition of Service and be valid for the whole period.</span
+        >
+      </div>
+      <div class="upload">
+        <input
+          id="importFile"
+          type="file"
+          accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+          aria-label="Completed template"
+          (change)="chooseFile($event)"
+        />
+        <button
+          class="btn btn-primary"
+          type="button"
+          [disabled]="!file() || busy()"
+          (click)="check()"
+        >
+          <mat-icon>fact_check</mat-icon>{{ busy() === 'check' ? 'Checking…' : 'Check file' }}
+        </button>
+      </div>
+    </li>
+  </ol>
+
+  <app-error-popup [message]="error()" [title]="errorTitle()" (dismissed)="error.set(null)" />
+
+  @if (imported() !== null) {
+    <div class="notice-success" role="status">
+      <mat-icon>check_circle</mat-icon>
+      <span
+        >{{ plural(imported()!, 'scheme assignment') }} imported.
+        <a routerLink="/leave-management/employee-schemes">Back to Employee Leave Schemes</a></span
+      >
+    </div>
+  }
+
+  @if (preview(); as result) {
+    <section class="form-section">
+      <div class="summary">
+        <span class="status-badge status-active">{{ result.ready }} ready</span>
+        <span class="status-badge status-draft">{{ result.skipped }} skipped</span>
+        <span class="status-badge status-rejected">{{ result.errors }} with errors</span>
+        <span class="form-hint">{{ plural(result.ignoredRows, 'row') }} left blank (ignored)</span>
+        <span class="spacer"></span>
+        <label class="only-problems">
+          <input type="checkbox" [checked]="onlyProblems()" (change)="toggleProblems($event)" />
+          Only skipped and errors
+        </label>
+      </div>
+
+      @if (result.rows.length === 0) {
+        <p class="form-hint">
+          No row has a Leave Scheme ID. Fill in the template, then check it again.
+        </p>
+      } @else {
+        <div class="data-grid">
+          <table>
+            <thead>
+              <tr>
+                <th>Row</th>
+                <th>Employee</th>
+                <th>Leave Scheme</th>
+                <th>Start Date</th>
+                <th>Status</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (row of rows(); track row.rowNumber) {
+                <tr>
+                  <td>{{ row.rowNumber }}</td>
+                  <td>
+                    {{ row.employeeName ?? '—' }}
+                    @if (row.employeeId) {
+                      <div class="cell-sub">ID {{ row.employeeId }}</div>
+                    }
+                  </td>
+                  <td>
+                    {{ row.leaveScheme ?? '—' }}
+                    @if (row.leaveSchemeId) {
+                      <div class="cell-sub">ID {{ row.leaveSchemeId }}</div>
+                    }
+                  </td>
+                  <td class="nowrap">{{ date(row.startDate) }}</td>
+                  <td>
+                    <span class="status-badge" [class]="statusClass(row)">{{ row.status }}</span>
+                    @for (message of row.messages; track $index) {
+                      <div class="message">{{ message }}</div>
+                    }
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      }
+
+      <div class="form-actions">
+        <span class="spacer"></span>
+        <button
+          class="btn btn-primary"
+          type="button"
+          [disabled]="result.ready === 0 || busy()"
+          (click)="import()"
+        >
+          <mat-icon>upload</mat-icon>
+          {{ busy() === 'import' ? 'Importing…' : 'Import ' + plural(result.ready, 'assignment') }}
+        </button>
+      </div>
+    </section>
+  }
+</div>

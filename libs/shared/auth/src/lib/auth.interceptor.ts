@@ -125,6 +125,7 @@ const GLOBAL_JWT_PREFIXES: string[] = [
   '/insights-app/api/', // Performance — migrated 2026-09-08, verifies the JWT in api-server/src/Middleware/auth.ts
   '/payroll-app/api/',  // Payroll — migrated 2026-09-09, verifies the JWT in src/server/middleware/auth.js
   '/overtime-app/api/', // Overtime — migrated 2026-09-09, verifies the JWT in Program.cs/JwtCurrentUserService.cs
+  '/leave-app/api/',    // Leave — verifies the JWT in LEAVE-API's AuthenticationSetup.cs
 ];
 
 function isGlobalJwtTarget(url: string): boolean {
@@ -187,6 +188,8 @@ export const authInterceptor: HttpInterceptorFn = (req, next) => {
   const performance = isPerformanceTarget(req.url);
   const overtime = isOvertimeTarget(req.url);
   const assets = isAssetsTarget(req.url);
+  // Leave rejects a valid platform token whose user is not in ITS database -- not a shell sign-out.
+  const leave = req.url.startsWith('/leave-app/api/');
 
   return next(cloned).pipe(
     catchError((err: HttpErrorResponse) => {
@@ -197,7 +200,7 @@ export const authInterceptor: HttpInterceptorFn = (req, next) => {
       // rejects the bridged x-user header force-logs-out the entire shell. Assets is the same:
       // its API is a separately-hosted deployment with its own authentication, and its 401s
       // were bouncing users to /login the moment they opened the module.
-      if (err.status === 401 && !req.url.includes('/auth/') && !george && !scm && !performance && !overtime && !assets) {
+      if (err.status === 401 && !req.url.includes('/auth/') && !george && !scm && !performance && !overtime && !assets && !leave) {
         // Soft teardown: don't persist the logged-out flag, so an expected upstream 401 doesn't
         // permanently suppress the auto-admin session on the next reload.
         auth.logout(false).catch(() => router.navigate(['/login']));

@@ -1,0 +1,285 @@
+<header class="page-header">
+  <div class="page-header-text">
+    <h1 class="page-title">Employee Leave Schemes</h1>
+    <p class="page-subtitle">
+      Each employee's V2 leave configuration, checked against their current Payroll employee record.
+    </p>
+  </div>
+</header>
+
+@if (overview(); as data) {
+  @if (!data.mode.isV2) {
+    <div class="notice notice-warning" role="status">
+      <mat-icon>pause_circle</mat-icon>
+      <span>
+        <strong>Leave V2 processing is inactive (legacy mode).</strong>
+        AAAA_ConfigSettings "{{ data.mode.keyName }}" is
+        {{ data.mode.storedValue === null ? 'not set' : '"' + data.mode.storedValue + '"' }}; it
+        must be "V2". Assignments can be prepared, but V2 does not process leave until then.
+      </span>
+    </div>
+  }
+  @if (!data.v2StartDate) {
+    <div class="notice notice-warning" role="status">
+      <mat-icon>event_busy</mat-icon>
+      <span
+        >The V2 leave start date is not set in Leave Setup, so assignments cannot be checked against
+        it.</span
+      >
+    </div>
+  }
+  <p class="scope-note">
+    <mat-icon>info</mat-icon>
+    Open an employee to assign a scheme or record a Not Entitled decision. The rotation and its
+    pattern affect leave calendars only, not which schemes an employee may have.
+  </p>
+}
+
+<div class="toolbar">
+  <div class="toolbar-search">
+    <input
+      id="employeeSchemeSearch"
+      type="search"
+      placeholder="Search by name or employee number…"
+      aria-label="Search employees"
+      [value]="search()"
+      (input)="onSearch($event)"
+    />
+  </div>
+  <select
+    id="stateFilter"
+    class="form-control filter"
+    aria-label="Filter by state"
+    (change)="onState($event)"
+  >
+    <option value="all">All states</option>
+    <option value="NotConfigured">Not configured</option>
+    <option value="NotEntitled">Not entitled</option>
+    <option value="Assigned">Assigned</option>
+    <option value="RequiresReview">Requires review</option>
+    <option value="paused">Paused (V2 eligibility blocked)</option>
+  </select>
+  <select
+    id="employmentFilter"
+    class="form-control filter"
+    aria-label="Filter by employment status"
+    (change)="onEmployment($event)"
+  >
+    <option value="all">All employment</option>
+    <option value="Active">Active</option>
+    <option value="NotStarted">Not started</option>
+    <option value="Ended">Ended</option>
+    <option value="DataError">Date error</option>
+  </select>
+  <select
+    id="conditionFilter"
+    class="form-control filter"
+    aria-label="Filter by condition of service"
+    (change)="onCondition($event)"
+  >
+    <option value="">All conditions of service</option>
+    @for (condition of conditions(); track condition[0]) {
+      <option [value]="condition[0]">{{ condition[1] }}</option>
+    }
+  </select>
+  <select
+    id="schemeFilter"
+    class="form-control filter"
+    aria-label="Filter by scheme"
+    (change)="onScheme($event)"
+  >
+    <option value="">All schemes</option>
+    @for (scheme of overview()?.schemes ?? []; track scheme.id) {
+      <option [value]="scheme.id">{{ scheme.description }}</option>
+    }
+  </select>
+  <label class="include-ended">
+    <input
+      id="includeEnded"
+      type="checkbox"
+      [checked]="includeEndedBeforeV2()"
+      (change)="onIncludeEnded($event)"
+    />
+    Include employees who ended before the V2 start ({{ endedBeforeV2() }})
+  </label>
+  <span class="spacer"></span>
+  <button
+    class="btn btn-primary"
+    type="button"
+    [disabled]="checking() || loading()"
+    (click)="check()"
+  >
+    <mat-icon>fact_check</mat-icon>{{ checking() ? 'Checking…' : 'Check employee assignments' }}
+  </button>
+  <button class="btn" type="button" (click)="openImport()">
+    <mat-icon>upload_file</mat-icon>Import from Excel
+  </button>
+  <button class="btn" type="button" (click)="openLegacyConversion()">
+    <mat-icon>sync_alt</mat-icon>Convert from legacy
+  </button>
+</div>
+
+<app-error-popup [message]="checkError()" title="Check failed" (dismissed)="checkError.set(null)" />
+@if (lastCheck(); as result) {
+  <section class="check-summary" aria-label="Check result">
+    <header>
+      <mat-icon>fact_check</mat-icon>
+      Checked {{ result.checkedAt | date: 'dd/MM/yyyy HH:mm:ss' }} —
+      {{ result.summary.employees }} employees
+    </header>
+    <div class="summary-grid">
+      <span
+        ><strong>{{ result.summary.assigned }}</strong> assigned</span
+      >
+      <span
+        ><strong>{{ result.summary.notEntitled }}</strong> not entitled</span
+      >
+      <span
+        ><strong>{{ result.summary.notConfigured }}</strong> not configured</span
+      >
+      <span class="warn"
+        ><strong>{{ result.summary.requiresReview }}</strong> require review</span
+      >
+      <span class="warn"
+        ><strong>{{ result.summary.paused }}</strong> paused (V2 eligibility blocked)</span
+      >
+      <span
+        ><strong>{{ result.summary.endedBeforeV2Start }}</strong> ended before V2 start</span
+      >
+      <span class="warn"
+        ><strong>{{ result.summary.employmentDataErrors }}</strong> employment date errors</span
+      >
+    </div>
+    <p class="check-note">
+      The check reflects the data at this moment. It does not record or detect changes made in
+      between.
+    </p>
+  </section>
+}
+
+@if (loading()) {
+  <div class="form-card loading">
+    <mat-spinner diameter="32" aria-label="Loading employees" />
+  </div>
+} @else if (loadFailed()) {
+  <div class="form-card">
+    <div class="empty-state">
+      <mat-icon>cloud_off</mat-icon>
+      <span class="empty-title">The employees could not be loaded</span>
+      <span class="empty-desc">Check that the Platinum Leave API is running, then try again.</span>
+      <button class="btn" type="button" (click)="load()">
+        <mat-icon>refresh</mat-icon>Try again
+      </button>
+    </div>
+  </div>
+} @else if (filtered().length === 0) {
+  <div class="form-card">
+    <div class="empty-state">
+      <mat-icon>search_off</mat-icon>
+      <span class="empty-title">No employees match the search and filters</span>
+    </div>
+  </div>
+} @else {
+  <div class="data-grid">
+    <table>
+      <thead>
+        <tr>
+          <th>Employee</th>
+          <th>Condition of Service</th>
+          <th>V2 State</th>
+          <th>Scheme</th>
+          <th>Extras</th>
+          <th>Issues</th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (item of pageRows(); track item.id) {
+          <tr
+            class="clickable"
+            [class.row-review]="item.state === 'RequiresReview'"
+            [attr.aria-label]="'Open ' + item.fullName"
+            (click)="open(item)"
+          >
+            <td>
+              <span class="cell-strong">{{ item.fullName }}</span>
+              <div class="cell-sub">
+                {{ item.employeeNumber }}
+                @if (item.employmentStatus !== 'Active') {
+                  · {{ employmentLabels[item.employmentStatus] }}
+                }
+              </div>
+            </td>
+            <td>{{ item.conditionOfService ?? 'Not set' }}</td>
+            <td class="nowrap">
+              <span class="status-badge" [class]="stateClass(item)">{{
+                stateLabels[item.state]
+              }}</span>
+              @if (item.paused) {
+                <span
+                  class="status-badge status-pending"
+                  title="V2 eligibility blocked; legacy EMS processing is not affected"
+                  >Paused (V2)</span
+                >
+              }
+            </td>
+            <td>
+              @if (item.currentAssignment; as current) {
+                {{
+                  current.assignmentType === 'Scheme'
+                    ? (current.leaveScheme ?? 'Scheme ' + current.leaveSchemeId)
+                    : 'Not entitled'
+                }}
+              } @else {
+                <span class="cell-sub">—</span>
+              }
+            </td>
+            <td>
+              @if (item.extraLeaveTypes.length) {
+                {{ item.extraLeaveTypes.length }}
+              } @else {
+                <span class="cell-sub">—</span>
+              }
+            </td>
+            <td>
+              @if (issueCount(item); as count) {
+                <span class="issue-count" [title]="issueText(item)"
+                  >{{ count }} {{ count === 1 ? 'issue' : 'issues' }}</span
+                >
+              } @else if (item.notes.length) {
+                <span class="cell-sub" [title]="item.notes.join(' ')">Note</span>
+              } @else {
+                <span class="cell-sub">—</span>
+              }
+            </td>
+          </tr>
+        }
+      </tbody>
+    </table>
+  </div>
+  <div class="pager">
+    <span class="result-count"
+      >Showing {{ pageRows().length }} of {{ filtered().length }} employees ({{
+        overview()?.employees?.length
+      }}
+      in total)</span
+    >
+    <span class="spacer"></span>
+    <button
+      class="btn btn-sm"
+      type="button"
+      [disabled]="currentPage() === 0"
+      (click)="goTo(currentPage() - 1)"
+    >
+      <mat-icon>chevron_left</mat-icon>Previous
+    </button>
+    <span class="page-label">Page {{ currentPage() + 1 }} of {{ pageCount() }}</span>
+    <button
+      class="btn btn-sm"
+      type="button"
+      [disabled]="currentPage() >= pageCount() - 1"
+      (click)="goTo(currentPage() + 1)"
+    >
+      Next<mat-icon>chevron_right</mat-icon>
+    </button>
+  </div>
+}

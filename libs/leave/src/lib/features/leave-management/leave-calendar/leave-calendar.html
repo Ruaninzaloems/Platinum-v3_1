@@ -1,0 +1,195 @@
+<header class="lc-head">
+  <div>
+    <h1>Leave Calendar</h1>
+    <p>Approved leave of all employees</p>
+  </div>
+  <span class="spacer"></span>
+  <div class="lc-toggle" role="tablist" aria-label="Calendar view">
+    <button type="button" role="tab" [class.active]="view() === 'roster'" [attr.aria-selected]="view() === 'roster'" (click)="setView('roster')">
+      <mat-icon>view_timeline</mat-icon>Roster
+    </button>
+    <button type="button" role="tab" [class.active]="view() === 'month'" [attr.aria-selected]="view() === 'month'" (click)="setView('month')">
+      <mat-icon>calendar_view_month</mat-icon>Month
+    </button>
+  </div>
+</header>
+
+@if (roster(); as r) {
+  <div class="lc-kpis">
+    <div class="lc-kpi blue">
+      <mat-icon>person_off</mat-icon>
+      <div><b>{{ r.summary.onLeaveToday }}</b><span>On leave today</span></div>
+    </div>
+    <div class="lc-kpi green">
+      <mat-icon>event_available</mat-icon>
+      <div><b>{{ r.summary.requestsInView }}</b><span>Approved requests in view</span></div>
+    </div>
+    <div class="lc-kpi purple">
+      <mat-icon>groups</mat-icon>
+      <div>
+        <b>{{ r.summary.employeesOnLeaveInView }}</b>
+        <span>Employees on leave{{ onlyWithLeave() ? '' : ' of ' + r.summary.employeesInView }}</span>
+      </div>
+    </div>
+    <div class="lc-kpi amber">
+      <mat-icon>trending_up</mat-icon>
+      <div>
+        <b>{{ r.summary.busiestDay ? date(r.summary.busiestDay) : '—' }}</b>
+        <span>Busiest day{{ r.summary.busiestDayCount ? ' · ' + r.summary.busiestDayCount + ' on leave' : '' }}</span>
+      </div>
+    </div>
+  </div>
+}
+
+<div class="lc-bar">
+  <button class="btn btn-sm" type="button" (click)="goToday()">Today</button>
+  <button class="lc-nav" type="button" aria-label="Previous month" (click)="move(-1)"><mat-icon>chevron_left</mat-icon></button>
+  <button class="lc-nav" type="button" aria-label="Next month" (click)="move(1)"><mat-icon>chevron_right</mat-icon></button>
+  <h2>{{ title() }}</h2>
+  @if (loading()) {
+    <mat-spinner diameter="16" aria-label="Loading" />
+  }
+  <span class="spacer"></span>
+  <label class="lc-field">
+    <span>Department</span>
+    <select class="form-control" [ngModel]="departmentId()" (ngModelChange)="setDepartment($event)">
+      <option [ngValue]="null">All Departments</option>
+      @for (d of filters()?.departments ?? []; track d.id) {
+        <option [ngValue]="d.id">{{ d.name }}</option>
+      }
+    </select>
+  </label>
+  <label class="lc-field">
+    <span>Division</span>
+    <select class="form-control" [ngModel]="divisionId()" (ngModelChange)="setFilter('division', $event)">
+      <option [ngValue]="null">All Divisions</option>
+      @for (d of divisions(); track d.id) {
+        <option [ngValue]="d.id">{{ d.name }}</option>
+      }
+    </select>
+  </label>
+  <label class="lc-field">
+    <span>Leave Type</span>
+    <select class="form-control" [ngModel]="leaveTypeId()" (ngModelChange)="setFilter('type', $event)">
+      <option [ngValue]="null">All Leave Types</option>
+      @for (t of filters()?.leaveTypes ?? []; track t.id) {
+        <option [ngValue]="t.id">{{ t.description }}</option>
+      }
+    </select>
+  </label>
+  <label class="lc-field">
+    <span>Employee</span>
+    <input class="form-control" type="search" placeholder="Name, code or ID" [ngModel]="search()" (ngModelChange)="onSearch($event)" />
+  </label>
+  <label class="lc-check">
+    <input type="checkbox" [ngModel]="onlyWithLeave()" (ngModelChange)="setOnlyWithLeave($event)" />Only employees on leave
+  </label>
+</div>
+
+@if (legend().length) {
+  <div class="lc-legend">
+    <span class="lc-legend-label">Leave Types:</span>
+    @for (type of legend(); track type.name) {
+      <span><i [style.background]="type.color"></i>{{ type.name }}</span>
+    }
+    <span><i class="off"></i>Off day</span>
+    <span><i class="holiday"></i>Public holiday</span>
+  </div>
+}
+
+@if (loadFailed()) {
+  <div class="lc-card lc-empty">
+    <mat-icon>cloud_off</mat-icon>
+    <span class="lc-empty-title">The leave calendar could not be loaded</span>
+    <button class="btn btn-sm" type="button" (click)="load()"><mat-icon>refresh</mat-icon>Try again</button>
+  </div>
+} @else if (view() === 'roster') {
+  <div class="lc-card lc-roster">
+    @if (rows().length === 0 && !loading()) {
+      <div class="lc-empty">
+        <mat-icon>event_busy</mat-icon>
+        <span class="lc-empty-title">{{ onlyWithLeave() ? 'Nobody has approved leave in ' + title() : 'No employees match the filters' }}</span>
+      </div>
+    } @else {
+      <table>
+        <thead>
+          <tr>
+            <th class="lc-emp">Employee</th>
+            @for (col of columns(); track col.iso) {
+              <th [class.weekend]="col.weekend" [class.holiday]="!!col.holiday" [class.today]="col.iso === todayIso" [matTooltip]="col.holiday ?? ''">
+                <span class="lc-wd">{{ col.weekday.charAt(0) }}</span>{{ col.day }}
+              </th>
+            }
+          </tr>
+        </thead>
+        <tbody>
+          @for (item of rows(); track item.row.employee.id) {
+            <tr>
+              <th class="lc-emp">
+                <span class="lc-name">{{ item.row.employee.name }}</span>
+                <span class="lc-sub">{{ item.row.employee.empCode ?? item.row.employee.id }} · {{ item.row.employee.division ?? item.row.employee.department ?? '—' }}</span>
+              </th>
+              @for (col of columns(); track col.iso) {
+                <td [class.off]="item.off.has(col.iso)" [class.holiday]="!!col.holiday" [class.today]="col.iso === todayIso">
+                  @if (item.leave.get(col.iso); as leave) {
+                    <i
+                      class="lc-bar-leave"
+                      [class.half]="leave.portion < 1"
+                      [class.clickable]="canOpenRequests()"
+                      [style.--leave]="color(leave)"
+                      [matTooltip]="leaveTip(item.row, leave)"
+                      (click)="openRequest(leave)"
+                    ></i>
+                  }
+                </td>
+              }
+            </tr>
+          }
+        </tbody>
+        <tfoot>
+          <tr>
+            <th class="lc-emp">On leave</th>
+            @for (col of columns(); track col.iso) {
+              <td [class.busy]="col.onLeave > 0">{{ col.onLeave || '' }}</td>
+            }
+          </tr>
+        </tfoot>
+      </table>
+    }
+  </div>
+} @else {
+  <div class="lc-card lc-month">
+    <div class="lc-weekdays">
+      @for (weekday of weekdays; track weekday) {
+        <span>{{ weekday }}</span>
+      }
+    </div>
+    @for (week of weeks(); track $index) {
+      <div class="lc-week">
+        @for (cell of week; track cell.iso) {
+          <div class="lc-cell" [class.outside]="!cell.inMonth" [class.holiday]="!!cell.holiday" [class.today]="cell.iso === todayIso">
+            <span class="lc-cell-top">
+              <span class="lc-date">{{ cell.date.getDate() }}</span>
+              @if (cell.holiday) {
+                <span class="lc-holiday">{{ cell.holiday }}</span>
+              }
+            </span>
+            @for (entry of cell.entries.slice(0, maxChips); track entry.leave.leaveRequestId) {
+              <span
+                class="lc-chip"
+                [class.clickable]="canOpenRequests()"
+                [style.--leave]="color(entry.leave)"
+                [matTooltip]="leaveTip(entry.employee, entry.leave)"
+                (click)="openRequest(entry.leave)"
+                >{{ entry.employee.employee.name }}@if (entry.leave.portion < 1) {<b> ½</b>}</span
+              >
+            }
+            @if (cell.entries.length > maxChips) {
+              <span class="lc-more" [matTooltip]="moreTip(cell.entries)" matTooltipClass="lc-more-tip">+{{ cell.entries.length - maxChips }} more</span>
+            }
+          </div>
+        }
+      </div>
+    }
+  </div>
+}

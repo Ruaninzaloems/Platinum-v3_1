@@ -1,0 +1,97 @@
+@if (rounds().length === 0) {
+  <p class="ws-muted">Not submitted for approval yet, so there is no workflow history.</p>
+} @else {
+  @if (hasRoutingEvents()) {
+    <label class="ws-toggle">
+      <input type="checkbox" [checked]="showRouting()" (change)="showRouting.set(!showRouting())" />
+      Show routing details
+    </label>
+  }
+
+  @for (round of rounds(); track round.instanceId) {
+    <section class="ws-round" [class.ws-round-old]="round.status === 'Superseded'">
+      <header class="ws-round-head">
+        <span class="ws-round-title">{{ roundLabel(round) }}</span>
+        <span class="ws-pill" [class]="toneClass(roundTone(round))">{{ roundStatus(round) }}</span>
+      </header>
+
+      @if (round.outcome === 'ApprovedAutomatically') {
+        <div class="ws-banner ws-banner-auto" role="note">
+          <mat-icon>smart_toy</mat-icon>
+          <span>
+            <strong>Approved automatically: no independent approval took place.</strong>
+            The requester was the only eligible approver at every level, so each level was skipped by the system.
+          </span>
+        </div>
+      }
+
+      <ol class="ws-chain" aria-label="Approval chain">
+        @for (step of round.steps; track step.levelNo) {
+          <li class="ws-chain-step" [class]="toneClass(step.tone)" [class.ws-current]="step.levelNo === round.currentLevelNo && round.status === 'Pending'">
+            <span class="ws-chain-dot"><mat-icon>{{ icons[step.tone] }}</mat-icon></span>
+            <span class="ws-chain-label">{{ step.label }}</span>
+            <span class="ws-chain-status">{{ stepStatusText(step) }}</span>
+            @if (step.actionedBy) {
+              <span class="ws-chain-who">{{ step.actionedBy.name }}{{ step.actionedAsActing ? ' (acting)' : '' }}</span>
+            } @else {
+              <!-- Pending rounds: who holds the level's positions today (the API leaves closed levels' holders empty). -->
+              @for (position of step.positions; track position.positionId) {
+                @if (position.holderName || position.isVacant) {
+                  <span class="ws-chain-who" [title]="holding(position)">
+                    {{ position.isVacant ? 'Vacant' : holder(position) }}
+                  </span>
+                }
+              }
+            }
+          </li>
+        }
+      </ol>
+
+      <ol class="ws-timeline">
+        @for (event of events(round); track event.id) {
+          <li class="ws-event" [class]="toneClass(event.tone)">
+            <span class="ws-event-dot"><mat-icon>{{ icons[event.tone] }}</mat-icon></span>
+            <div class="ws-event-body">
+              <div class="ws-event-title">{{ event.title }}</div>
+              <div class="ws-event-actor" [class.ws-system]="isSystem(event)">
+                {{ actorText(event) }}
+                @if (event.position) {
+                  <span class="ws-event-via">via {{ event.position }}</span>
+                }
+                @if (event.isActing) {
+                  <span class="ws-chip">Acting</span>
+                }
+                @if (event.isMasterApprover) {
+                  <span class="ws-chip ws-chip-override">Master Approver</span>
+                }
+              </div>
+              <div class="ws-event-time">{{ event.occurredAt | date: 'dd/MM/yyyy HH:mm' }}</div>
+              @if (event.comment) {
+                <div class="ws-event-comment">"{{ event.comment }}"</div>
+              }
+              @if (event.detail && (event.tone === 'Automatic' || event.tone === 'Exception' || showRouting())) {
+                <div class="ws-event-detail">{{ event.detail }}</div>
+              }
+            </div>
+          </li>
+        }
+        @if (currentStep(round); as step) {
+          <li class="ws-event ws-event-now" [class]="toneClass(step.tone)">
+            <span class="ws-event-dot"><mat-icon>{{ icons[step.tone] }}</mat-icon></span>
+            <div class="ws-event-body">
+              <div class="ws-event-title">
+                {{ step.status === 'Unresolved' ? 'Waiting: routing exception at ' + step.label : 'Now with: ' + step.label }}
+              </div>
+              @for (position of step.positions; track position.positionId) {
+                <div class="ws-event-actor">{{ holding(position) }}</div>
+              }
+              @if (step.exceptionMessage) {
+                <div class="ws-event-detail">{{ step.exceptionMessage }}</div>
+              }
+            </div>
+          </li>
+        }
+      </ol>
+    </section>
+  }
+}

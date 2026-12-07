@@ -1,0 +1,106 @@
+<h2 class="form-section-title"><mat-icon>rule</mat-icon>Approval Methods</h2>
+<app-error-popup [message]="errorText()" (dismissed)="errors.set([])" />
+@if (loadFailed()) {
+  <div class="form-banner-error" role="alert">
+    The approval methods could not be loaded.
+    <button class="btn btn-sm" type="button" (click)="load()">Try again</button>
+  </div>
+} @else if (types(); as rows) {
+  <div class="data-grid compact-grid">
+    <table>
+      <thead>
+        <tr>
+          <th>Transaction</th>
+          <th>Approval Method</th>
+          <th>Levels</th>
+          <th>Active Default Workflow</th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (type of rows; track type.transactionType) {
+          <tr>
+            <td class="cell-strong">{{ type.label }}</td>
+            <td>
+              <select
+                class="form-control"
+                [id]="'method-' + type.transactionType"
+                [attr.aria-label]="type.label + ' approval method'"
+                [disabled]="saving()"
+                (change)="onMethod(type, $event)"
+              >
+                @if (!type.setup) {
+                  <option value="" [selected]="!draft(type).method">Not configured</option>
+                }
+                <option value="Configured" [selected]="draft(type).method === 'Configured'">{{ methodLabels.Configured }}</option>
+                @if (type.transactionType !== 'BulkUpload') {
+                  <option value="Organogram" [selected]="draft(type).method === 'Organogram'">{{ methodLabels.Organogram }}</option>
+                }
+              </select>
+            </td>
+            <td>
+              @if (draft(type).method === 'Organogram') {
+                <select
+                  class="form-control levels-select"
+                  [id]="'levels-' + type.transactionType"
+                  [attr.aria-label]="type.label + ' organogram levels'"
+                  [disabled]="saving()"
+                  (change)="onLevels(type, $event)"
+                >
+                  <option value="1" [selected]="draft(type).levels === 1">1 level</option>
+                  <option value="2" [selected]="draft(type).levels === 2">2 levels</option>
+                </select>
+              } @else if (draft(type).method === 'Configured') {
+                <span class="text-muted">Per workflow</span>
+              } @else {
+                <span class="text-muted">—</span>
+              }
+            </td>
+            <td>
+              @if (type.activeDefault; as active) {
+                @if (draft(type).method === 'Configured') {
+                  <a class="cell-strong" [routerLink]="['/configuration/approvals/workflows', active.id]">{{ active.name }}</a>
+                } @else {
+                  <!-- The workflow exists, but the type does not use the Configured method, so nothing is routed to it. -->
+                  <span class="status-badge status-draft">Not in use</span>
+                  <a class="setup-link" [routerLink]="['/configuration/approvals/workflows', active.id]">{{ active.name }}</a>
+                  <div class="unused-hint">
+                    {{
+                      draft(type).method === 'Organogram'
+                        ? 'This type is approved through the organogram, not this workflow.'
+                        : 'Choose Configured workflow and save to use it. Until then this type cannot be submitted.'
+                    }}
+                  </div>
+                }
+              } @else if (inactiveDefault(type); as inactive) {
+                <span class="status-badge status-draft">Inactive</span>
+                <a class="setup-link" [routerLink]="['/configuration/approvals/workflows', inactive.id]">
+                  Open and activate {{ inactive.name }}
+                </a>
+              } @else if (draft(type).method === 'Configured') {
+                <span class="status-badge status-rejected">None</span>
+                <a class="setup-link" routerLink="/configuration/approvals/workflows/new" [queryParams]="{ type: type.transactionType }">
+                  Create and activate a default workflow
+                </a>
+              } @else {
+                <span class="text-muted">None</span>
+              }
+            </td>
+          </tr>
+        }
+      </tbody>
+    </table>
+  </div>
+  <div class="methods-actions">
+    <span class="form-hint">
+      Capture Leave also covers bulk uploads. Transactions already submitted keep their approvers when a method changes.
+      Saved separately from the settings above.
+    </span>
+    <span class="spacer"></span>
+    <button class="btn" type="button" [disabled]="!changed().length || saving()" (click)="discard()">Discard</button>
+    <button class="btn btn-primary" type="button" [disabled]="!changed().length || saving()" (click)="save()">
+      <mat-icon>save</mat-icon>{{ saving() ? 'Saving…' : 'Save approval methods' }}
+    </button>
+  </div>
+} @else {
+  <mat-spinner diameter="24" aria-label="Loading approval methods" />
+}

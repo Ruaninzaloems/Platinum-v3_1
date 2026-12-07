@@ -1,0 +1,103 @@
+<header class="lr-head">
+  <div class="lr-head-text">
+    <h1>Leave Adjustments</h1>
+    <p>Opening balances, balance adjustments and encashments</p>
+  </div>
+  <span class="spacer"></span>
+  <a class="btn btn-primary" routerLink="new"><mat-icon>add</mat-icon>Add Adjustment</a>
+</header>
+
+<div class="lr-filters">
+  <input
+    class="form-control lr-search"
+    type="search"
+    placeholder="Search employee, document no. or leave type"
+    aria-label="Search leave adjustments"
+    [ngModel]="search()"
+    (ngModelChange)="search.set($event)"
+  />
+  <select id="typeFilter" class="form-control lr-filter" aria-label="Filter by adjustment type" [ngModel]="type()" (ngModelChange)="type.set($event)">
+    <option value="">All Types</option>
+    @for (t of types; track t) {
+      <option [value]="t">{{ typeLabels[t] }}</option>
+    }
+  </select>
+  <select class="form-control lr-filter" aria-label="Filter by status" [ngModel]="status()" (ngModelChange)="status.set($event)">
+    <option value="">All Statuses</option>
+    @for (s of statuses; track s) {
+      <option [value]="s">{{ statusLabels[s] }}</option>
+    }
+  </select>
+  @if (filtering()) {
+    <button class="btn btn-sm" type="button" (click)="clearFilters()">Clear</button>
+  }
+</div>
+
+<div class="lr-card lr-table-card">
+  @if (loading()) {
+    <div class="lr-empty"><mat-spinner diameter="28" aria-label="Loading leave adjustments" /></div>
+  } @else if (loadFailed()) {
+    <div class="lr-empty">
+      <mat-icon>cloud_off</mat-icon>
+      <span class="lr-empty-title">The leave adjustments could not be loaded</span>
+      <span>Check that the Platinum Leave API is running, then try again.</span>
+      <button class="btn btn-sm" type="button" (click)="load()"><mat-icon>refresh</mat-icon>Try again</button>
+    </div>
+  } @else if (filtered().length === 0) {
+    <div class="lr-empty">
+      <mat-icon>{{ filtering() ? 'search_off' : 'tune' }}</mat-icon>
+      <span class="lr-empty-title">{{ filtering() ? 'No adjustments match the filters' : 'No leave adjustments yet' }}</span>
+    </div>
+  } @else {
+    <table class="lr-table">
+      <thead>
+        <tr>
+          <th>Employee</th>
+          <th>Type</th>
+          <th>Leave Type</th>
+          <th>Effective</th>
+          <th class="num">Units</th>
+          <th>Status</th>
+          <th>Doc No.</th>
+          <th>Captured</th>
+          <th class="actions">Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (item of filtered(); track item.id) {
+          <tr (click)="open(item)">
+            <td>
+              <div class="lr-strong">{{ item.employeeName }}</div>
+              <div class="lr-sub">{{ item.employeeId }} | {{ item.empCode ?? '—' }}</div>
+            </td>
+            <td>{{ typeLabels[item.adjustmentType] }}</td>
+            <td>
+              <span class="lr-chip" [style.--chip]="item.leaveTypeColor ?? '#64748b'">{{ item.leaveType }}</span>
+              <div class="lr-sub">{{ item.rule }}</div>
+            </td>
+            <td>{{ date(item.effectiveDate) }}</td>
+            <td class="num" [class.minus]="item.units < 0">
+              {{ signed(item.units) }}
+              @if (item.balanceUnit === 'Hours') {
+                <span class="lr-sub">hrs</span>
+              }
+            </td>
+            <td><span class="status-badge" [class]="statusClasses[item.status]">{{ statusLabel(item) }}</span></td>
+            <td>
+              LA-{{ item.id }}
+              @if (item.manualDocumentNumber) {
+                <div class="lr-sub">{{ item.manualDocumentNumber }}</div>
+              }
+            </td>
+            <td>{{ item.createdDate | date: 'dd/MM/yyyy' }}</td>
+            <td class="actions">
+              <button class="lr-icon-btn" type="button" aria-label="View adjustment" (click)="$event.stopPropagation(); open(item)">
+                <mat-icon>visibility</mat-icon>
+              </button>
+            </td>
+          </tr>
+        }
+      </tbody>
+    </table>
+  }
+</div>

@@ -1,0 +1,339 @@
+<a class="back-link" routerLink="/leave-management/employee-schemes"
+  ><mat-icon>arrow_back</mat-icon>Employee Leave Schemes</a
+>
+
+<app-error-popup [message]="bannerError()" [canReload]="conflict()" (reload)="load()" (dismissed)="bannerError.set(null)" />
+
+@if (loading()) {
+  <div class="form-card loading">
+    <mat-spinner diameter="32" aria-label="Loading employee" />
+  </div>
+} @else if (loadFailed()) {
+  <div class="form-card">
+    <div class="empty-state">
+      <mat-icon>cloud_off</mat-icon>
+      <span class="empty-title">The employee could not be loaded</span>
+      <span class="empty-desc">They may not exist, or the Platinum Leave API is not running.</span>
+      <button class="btn" type="button" (click)="load()">
+        <mat-icon>refresh</mat-icon>Try again
+      </button>
+    </div>
+  </div>
+} @else if (detail(); as data) {
+  @let e = data.employee;
+  <app-employee-banner [employee]="e" />
+
+  @if (!data.mode.isV2) {
+    <div class="notice" role="status">
+      <mat-icon>pause_circle</mat-icon>
+      <span
+        >Leave V2 processing is inactive (legacy mode). You can prepare assignments now; V2 uses
+        them once "{{ data.mode.keyName }}" is set to "V2".</span
+      >
+    </div>
+  }
+  @if (!data.directChangesAllowed) {
+    <div class="notice" role="status">
+      <mat-icon>lock</mat-icon>
+      <span>{{ data.directChangesMessage }}</span>
+    </div>
+  }
+
+  <nav class="ws-tabs" role="tablist" aria-label="Employee leave">
+    <button type="button" role="tab" class="ws-tab" [class.active]="tab() === 'assignment'" [attr.aria-selected]="tab() === 'assignment'" (click)="tab.set('assignment')">
+      Scheme Assignment
+    </button>
+    <button type="button" role="tab" class="ws-tab" [class.active]="tab() === 'balances'" [attr.aria-selected]="tab() === 'balances'" (click)="tab.set('balances')">
+      Leave Balances
+    </button>
+  </nav>
+
+  @if (tab() === 'balances') {
+    <div class="form-card">
+      <app-employee-balances-tab [employeeId]="employeeId" />
+    </div>
+  } @else {
+    <app-scheme-assignment-card
+      [employee]="e"
+      [leaveTypes]="data.schemeLeaveTypes"
+      [extras]="data.extras"
+    >
+      @if (mayChangeScheme() && e.currentAssignment && !editor()) {
+        <a cardAction class="btn" [routerLink]="['/leave-management/scheme-changes/new', employeeId]">
+          <mat-icon>swap_horiz</mat-icon>Change Scheme
+        </a>
+      }
+      @if (data.directChangesAllowed && !editor()) {
+        <button cardAction class="btn btn-primary" type="button" (click)="startCreate()">
+          <mat-icon>add</mat-icon>Add Assignment
+        </button>
+      }
+    </app-scheme-assignment-card>
+
+    <div class="form-card">
+      <section class="form-section">
+        <h3 class="form-section-title"><mat-icon>event_note</mat-icon>Assignment Periods</h3>
+
+        @if (data.assignments.length === 0) {
+          <p class="form-hint">No assignments yet: the employee is not configured for V2 leave.</p>
+        } @else {
+          <div class="data-grid">
+            <table>
+              <thead>
+                <tr>
+                  <th>Assignment</th>
+                  <th>Period</th>
+                  <th>Status</th>
+                  <th>Last Changed</th>
+                  <th class="actions-col">Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (row of data.assignments; track row.id) {
+                  <tr [class.cancelled]="row.status === 'Cancelled'">
+                    <td>
+                      <span class="cell-strong">{{
+                        row.assignmentType === 'NotEntitled'
+                          ? 'Not Entitled'
+                          : (row.leaveScheme ?? 'Scheme ' + row.leaveSchemeId)
+                      }}</span>
+                      @if (row.reason) {
+                        <div class="cell-sub">{{ row.reason }}</div>
+                      }
+                    </td>
+                    <td class="nowrap">{{ period(row.startDate, row.endDate) }}</td>
+                    <td>
+                      <span class="status-badge" [class]="statusClass(row)">{{ row.status }}</span>
+                    </td>
+                    <td class="nowrap">
+                      {{ row.modifiedDate ?? row.createdDate | date: 'dd/MM/yyyy HH:mm' }}
+                      <div class="cell-sub">
+                        {{
+                          row.modifiedBy
+                            ? (row.modifiedByName ?? 'User ' + row.modifiedBy)
+                            : (row.createdByName ?? 'User ' + row.createdBy)
+                        }}
+                      </div>
+                    </td>
+                    <td class="actions-col">
+                      @if (row.status === 'Active' && data.directChangesAllowed && !editor()) {
+                        <span class="action-bar">
+                          <button
+                            class="action-btn primary"
+                            type="button"
+                            title="Correct"
+                            [attr.aria-label]="'Correct ' + describe(row)"
+                            (click)="startCorrect(row)"
+                          >
+                            <mat-icon>edit</mat-icon>
+                          </button>
+                          <button
+                            class="action-btn danger"
+                            type="button"
+                            title="Cancel"
+                            [attr.aria-label]="'Cancel ' + describe(row)"
+                            (click)="cancelAssignment(row)"
+                          >
+                            <mat-icon>block</mat-icon>
+                          </button>
+                        </span>
+                      }
+                    </td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        }
+      </section>
+
+      @if (editor(); as current) {
+        <form class="assignment-form" [formGroup]="form" (ngSubmit)="submit()" novalidate>
+          <h3 class="form-section-title">
+            <mat-icon>{{ current.kind === 'create' ? 'add_circle' : 'edit' }}</mat-icon>
+            {{ current.kind === 'create' ? 'Add assignment' : 'Correct assignment' }}
+          </h3>
+          <fieldset [disabled]="saving()">
+            <div class="option-group">
+              <mat-radio-group
+                class="radio-row"
+                formControlName="assignmentType"
+                aria-label="Assignment type"
+              >
+                <mat-radio-button value="Scheme">Leave Scheme</mat-radio-button>
+                <mat-radio-button value="NotEntitled">Not Entitled (no accrual)</mat-radio-button>
+              </mat-radio-group>
+              @if (current.kind === 'correct') {
+                <span class="form-hint"
+                  >The type cannot be corrected; cancel this assignment and add a new one.</span
+                >
+              }
+            </div>
+            <div class="form-grid">
+              @if (isScheme()) {
+                <div class="form-group">
+                  <label for="leaveSchemeId">Leave Scheme <span class="required">*</span></label>
+                  <select
+                    id="leaveSchemeId"
+                    class="form-control"
+                    [class.error]="errorFor('leaveSchemeId')"
+                    formControlName="leaveSchemeId"
+                  >
+                    <option [ngValue]="null" disabled>Select…</option>
+                    @for (scheme of eligibleSchemes(); track scheme.id) {
+                      <option [ngValue]="scheme.id">
+                        {{ scheme.description }} ({{ period(scheme.startDate, scheme.endDate) }})
+                      </option>
+                    }
+                  </select>
+                  @if (errorFor('leaveSchemeId'); as error) {
+                    <span class="form-error">{{ error }}</span>
+                  } @else if (eligibleSchemes().length === 0) {
+                    <span class="form-error"
+                      >No scheme exists for
+                      {{ e.conditionOfService ?? 'this Condition of Service' }}.</span
+                    >
+                  } @else {
+                    <span class="form-hint"
+                      >Only schemes for {{ e.conditionOfService }} are listed.</span
+                    >
+                  }
+                </div>
+              }
+              <div class="form-group">
+                <label for="startDate">Start Date <span class="required">*</span></label>
+                <div class="date-field">
+                  <input
+                    id="startDate"
+                    class="form-control"
+                    [class.error]="errorFor('startDate')"
+                    formControlName="startDate"
+                    [matDatepicker]="startPicker"
+                    placeholder="dd/mm/yyyy"
+                    autocomplete="off"
+                  />
+                  <mat-datepicker-toggle [for]="startPicker" />
+                  <mat-datepicker #startPicker />
+                </div>
+                @if (errorFor('startDate'); as error) {
+                  <span class="form-error">{{ error }}</span>
+                } @else if (data.v2StartDate) {
+                  <span class="form-hint"
+                    >On or after {{ formatDate(data.v2StartDate) }} (V2 start).</span
+                  >
+                }
+              </div>
+              <div class="form-group">
+                <label for="endDate">End Date</label>
+                <div class="date-field">
+                  <input
+                    id="endDate"
+                    class="form-control"
+                    [class.error]="errorFor('endDate')"
+                    formControlName="endDate"
+                    [matDatepicker]="endPicker"
+                    placeholder="Open-ended"
+                    autocomplete="off"
+                  />
+                  <mat-datepicker-toggle [for]="endPicker" />
+                  <mat-datepicker #endPicker />
+                </div>
+                @if (errorFor('endDate'); as error) {
+                  <span class="form-error">{{ error }}</span>
+                }
+              </div>
+              <div class="form-group span-2">
+                <label for="reason"
+                  >Reason
+                  @if (reasonRequired()) {
+                    <span class="required">*</span>
+                  }
+                </label>
+                <textarea
+                  id="reason"
+                  class="form-control"
+                  [class.error]="errorFor('reason')"
+                  formControlName="reason"
+                  maxlength="500"
+                  rows="2"
+                ></textarea>
+                @if (errorFor('reason'); as error) {
+                  <span class="form-error">{{ error }}</span>
+                } @else {
+                  <span class="form-hint"
+                    >Required for a Not Entitled decision; optional for a Leave Scheme.</span
+                  >
+                }
+              </div>
+              @if (current.kind === 'correct') {
+                <div class="form-group span-2">
+                  <label for="changeReason"
+                    >Reason for the correction <span class="required">*</span></label
+                  >
+                  <textarea
+                    id="changeReason"
+                    class="form-control"
+                    [class.error]="errorFor('changeReason')"
+                    formControlName="changeReason"
+                    maxlength="500"
+                    rows="2"
+                  ></textarea>
+                  @if (errorFor('changeReason'); as error) {
+                    <span class="form-error">{{ error }}</span>
+                  }
+                </div>
+              }
+            </div>
+            <p class="scope-note">
+              <mat-icon>info</mat-icon>
+              The whole period is checked against the employee's current Payroll record, employment
+              dates, the V2 start date and the scheme's dates. Saving does not create balances or
+              accruals.
+            </p>
+
+            <div class="form-actions">
+              <span class="spacer"></span>
+              <button class="btn" type="button" (click)="closeEditor()" [disabled]="saving()">
+                Cancel
+              </button>
+              <button class="btn btn-primary" type="submit" [disabled]="saving()">
+                <mat-icon>save</mat-icon>{{ saving() ? 'Saving…' : 'Submit' }}
+              </button>
+            </div>
+          </fieldset>
+        </form>
+      }
+
+      <app-extra-leave-types-section
+        [detail]="data"
+        [locked]="!!editor() || saving()"
+        (changed)="applyDetail($event)"
+      />
+
+      <app-cycle-starts-section [employeeId]="data.employee.id" [locked]="!!editor() || saving()" />
+
+      <div class="form-actions">
+        <span class="spacer"></span>
+        <button
+          class="btn"
+          type="button"
+          (click)="toggleHistory()"
+          [attr.aria-expanded]="history().open"
+        >
+          <mat-icon>history</mat-icon>History
+        </button>
+      </div>
+
+      @if (history().open) {
+        <app-history-panel
+          title="Assignment History"
+          subjectHeader="Assignment / Leave Type"
+          [entries]="history().entries"
+          [loading]="history().loading"
+          [failed]="history().failed"
+          (closed)="toggleHistory()"
+        />
+      }
+    </div>
+  }
+}

@@ -1,0 +1,15 @@
+@use '../types/leave-type-list';
+
+.toolbar {
+  flex-wrap: wrap;
+  row-gap: 8px;
+
+  .filter {
+    width: auto;
+    min-width: 170px;
+  }
+}
+
+.nowrap {
+  white-space: nowrap;
+}

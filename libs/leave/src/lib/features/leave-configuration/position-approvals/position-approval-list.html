@@ -1,0 +1,154 @@
+@if (overview(); as data) {
+  @if (!data.canEditStructure) {
+    <div class="form-banner-error" role="alert">
+      Reporting lines and acting appointments are read-only here: the shared position tables in this database differ
+      from what Leave expects. {{ data.schemaProblems.join(' ') }}
+    </div>
+  }
+}
+
+<div class="toolbar">
+  <div class="toolbar-search">
+    <input
+      id="positionSearch"
+      type="search"
+      placeholder="Search positions, codes, IDs or holders…"
+      aria-label="Search positions"
+      [value]="search()"
+      (input)="onSearch($event)"
+    />
+  </div>
+  <select id="positionDepartmentFilter" class="form-control filter" aria-label="Filter by department" (change)="onDepartment($event)">
+    <option value="">All departments</option>
+    @for (department of overview()?.departments ?? []; track department.id) {
+      <option [value]="department.id" [selected]="departmentId() === department.id">{{ department.name }}</option>
+    }
+  </select>
+  <select id="positionDivisionFilter" class="form-control filter" aria-label="Filter by division" (change)="onDivision($event)">
+    <option value="">All divisions</option>
+    @for (division of divisions(); track division.id) {
+      <option [value]="division.id" [selected]="divisionId() === division.id">{{ division.name }}</option>
+    }
+  </select>
+  <select id="positionRoleFilter" class="form-control filter" aria-label="Filter by Leave role" (change)="onRole($event)">
+    <option value="all">All Leave roles</option>
+    <option value="recommender">Leave Recommender</option>
+    <option value="approver">Leave Approver</option>
+    <option value="any">Any Leave role</option>
+    <option value="none">No Leave role</option>
+  </select>
+  <select id="positionHolderFilter" class="form-control filter" aria-label="Filter by holder" (change)="onHolder($event)">
+    <option value="all">All holders</option>
+    <option value="vacant">Vacant</option>
+    <option value="acting">Acting appointment</option>
+  </select>
+  <label class="issues-toggle">
+    <input id="positionIssuesOnly" type="checkbox" [checked]="issuesOnly()" (change)="onIssuesOnly($event)" />
+    With exceptions only
+  </label>
+  <span class="spacer"></span>
+  <a class="btn" routerLink="tree"><mat-icon>account_tree</mat-icon>Approval Tree</a>
+  @if (overview(); as data) {
+    <a class="btn" routerLink="exceptions">
+      <mat-icon>report</mat-icon>Configuration Exceptions
+      @if (data.errorCount) {
+        <span class="badge badge-danger">{{ data.errorCount }}</span>
+      }
+      @if (data.warningCount) {
+        <span class="badge badge-warning">{{ data.warningCount }}</span>
+      }
+    </a>
+  }
+</div>
+
+@if (loading()) {
+  <div class="form-card loading">
+    <mat-spinner diameter="32" aria-label="Loading positions" />
+  </div>
+} @else if (loadFailed()) {
+  <div class="form-card">
+    <div class="empty-state">
+      <mat-icon>cloud_off</mat-icon>
+      <span class="empty-title">The positions could not be loaded</span>
+      <span class="empty-desc">Check that the Platinum Leave API is running, then try again.</span>
+      <button class="btn" type="button" (click)="load()"><mat-icon>refresh</mat-icon>Try again</button>
+    </div>
+  </div>
+} @else if (filtered().length === 0) {
+  <div class="form-card">
+    <div class="empty-state">
+      <mat-icon>{{ filtering() ? 'search_off' : 'account_tree' }}</mat-icon>
+      <span class="empty-title">{{ filtering() ? 'No positions match the search and filters' : 'No enabled positions' }}</span>
+    </div>
+  </div>
+} @else {
+  <div class="data-grid">
+    <table>
+      <thead>
+        <tr>
+          <th>Position</th>
+          <th>Department / Division</th>
+          <th>Holder Today</th>
+          <th>Leave Roles</th>
+          <th>Reports To</th>
+          <th>Exceptions</th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (position of visible(); track position.id) {
+          <tr class="clickable" (click)="open(position)">
+            <td>
+              <span class="cell-strong">{{ position.description }}</span>
+              <div class="cell-sub">ID {{ position.id }}{{ position.code ? ' · ' + position.code : '' }}</div>
+            </td>
+            <td>
+              {{ position.department ?? '—' }}
+              @if (position.division) {
+                <div class="cell-sub">{{ position.division }}</div>
+              }
+            </td>
+            <td>
+              @if (position.holder.isAmbiguous) {
+                <span class="status-badge status-rejected">Conflicting acting</span>
+              } @else if (position.holder.isVacant) {
+                <span class="status-badge status-draft">Vacant</span>
+              } @else {
+                {{ position.holder.employeeName }}
+                @if (position.holder.isActing) {
+                  <div class="cell-sub">Acting for {{ position.holder.incumbentName ?? 'vacant post' }}</div>
+                }
+              }
+            </td>
+            <td>
+              @if (position.isLeaveRecommender) {
+                <span class="badge badge-info">Recommender</span>
+              }
+              @if (position.isLeaveApprover) {
+                <span class="badge badge-primary">Approver</span>
+              }
+              @if (!position.isLeaveRecommender && !position.isLeaveApprover) {
+                <span class="text-muted">—</span>
+              }
+            </td>
+            <td>{{ position.superior ?? '—' }}</td>
+            <td>
+              @if (position.exceptionCount) {
+                <span class="badge badge-warning">{{ position.exceptionCount }}</span>
+              }
+            </td>
+          </tr>
+        }
+      </tbody>
+    </table>
+  </div>
+  <p class="result-count">
+    Showing {{ visible().length }} of {{ filtered().length }}
+    @if (filtered().length !== overview()?.positions?.length) {
+      (of {{ overview()?.positions?.length }})
+    }
+    positions
+    @if (visible().length < filtered().length) {
+      <button class="btn btn-sm" type="button" (click)="showMore()">Show more</button>
+    }
+  </p>
+}

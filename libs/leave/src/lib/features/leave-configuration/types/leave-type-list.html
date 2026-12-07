@@ -1,0 +1,127 @@
+<div class="toolbar">
+  <div class="toolbar-search">
+    <input
+      id="leaveTypeSearch"
+      type="search"
+      placeholder="Search leave types by description or classification…"
+      aria-label="Search leave types"
+      [value]="search()"
+      (input)="onSearch($event)"
+    />
+  </div>
+  <span class="spacer"></span>
+  <a class="btn btn-primary" routerLink="new"><mat-icon>add</mat-icon>Add Leave Type</a>
+</div>
+
+@if (loading()) {
+  <div class="form-card loading">
+    <mat-spinner diameter="32" aria-label="Loading leave types" />
+  </div>
+} @else if (loadFailed()) {
+  <div class="form-card">
+    <div class="empty-state">
+      <mat-icon>cloud_off</mat-icon>
+      <span class="empty-title">The leave types could not be loaded</span>
+      <span class="empty-desc">Check that the Platinum Leave API is running, then try again.</span>
+      <button class="btn" type="button" (click)="load()">
+        <mat-icon>refresh</mat-icon>Try again
+      </button>
+    </div>
+  </div>
+} @else if (filtered().length === 0) {
+  <div class="form-card">
+    <div class="empty-state">
+      <mat-icon>{{ types().length ? 'search_off' : 'event_note' }}</mat-icon>
+      @if (types().length) {
+        <span class="empty-title">No leave types match “{{ search() }}”</span>
+        <span class="empty-desc">Try a different description or classification.</span>
+      } @else {
+        <span class="empty-title">No leave types yet</span>
+        <span class="empty-desc"
+          >Create the leave types and their deduction priorities before setting up leave
+          schemes.</span
+        >
+        <span class="empty-actions">
+          @if (conversionAvailable()) {
+            <a class="btn" routerLink="../legacy-conversion"
+              ><mat-icon>sync_alt</mat-icon>Convert from legacy leave</a
+            >
+          }
+          <a class="btn btn-primary" routerLink="new"><mat-icon>add</mat-icon>Add Leave Type</a>
+        </span>
+      }
+    </div>
+  </div>
+} @else {
+  <div class="data-grid">
+    <table>
+      <thead>
+        <tr>
+          <th>Leave Type</th>
+          <th>Leave Base Type</th>
+          <th>Balance Unit</th>
+          <th class="num">Deduction Priorities</th>
+          <th>Period</th>
+          <th>Status</th>
+          <th class="actions-col">Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (type of filtered(); track type.id) {
+          <tr class="clickable" (click)="open(type)">
+            <td>
+              <span class="cell-strong">{{ type.description }}</span>
+              <div class="cell-sub">{{ type.leaveClassification ?? 'Unknown classification' }}</div>
+            </td>
+            <td>{{ baseType(type) }}</td>
+            <td>{{ unit(type) }}</td>
+            <td class="num">
+              @if (type.ruleCount) {
+                {{ type.ruleCount }}
+              } @else {
+                <span class="badge badge-warning">None</span>
+              }
+            </td>
+            <td>
+              {{ type.startDate | date: 'dd/MM/yyyy' }} –
+              {{ type.endDate ? (type.endDate | date: 'dd/MM/yyyy') : 'Open-ended' }}
+            </td>
+            <td>
+              <span
+                class="status-badge"
+                [class]="type.isActive ? 'status-active' : 'status-draft'"
+                >{{ type.isActive ? 'Active' : 'Inactive' }}</span
+              >
+            </td>
+            <td class="actions-col" (click)="$event.stopPropagation()">
+              <span class="action-bar">
+                <button
+                  class="action-btn info"
+                  type="button"
+                  title="View"
+                  [attr.aria-label]="'View ' + type.description"
+                  (click)="open(type)"
+                >
+                  <mat-icon>visibility</mat-icon>
+                </button>
+                <button
+                  class="action-btn primary"
+                  type="button"
+                  title="Edit"
+                  [attr.aria-label]="'Edit ' + type.description"
+                  (click)="open(type, true)"
+                >
+                  <mat-icon>edit</mat-icon>
+                </button>
+              </span>
+            </td>
+          </tr>
+        }
+      </tbody>
+    </table>
+  </div>
+  <p class="result-count">
+    Showing {{ filtered().length }} of {{ types().length }} leave
+    {{ types().length === 1 ? 'type' : 'types' }}
+  </p>
+}

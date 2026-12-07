@@ -44,7 +44,7 @@ interface BudgetNavGroup {
   items?: { label: string; icon: string; route: string }[];
 }
 
-type AppModule = 'home' | 'assets' | 'scm' | 'pos' | 'payroll' | 'idp' | 'insights' | 'budget' | 'afs' | 'overtime' | 'sharepoint' | 'admin' | 'settings';
+type AppModule = 'home' | 'assets' | 'scm' | 'pos' | 'payroll' | 'idp' | 'insights' | 'budget' | 'afs' | 'overtime' | 'leave' | 'sharepoint' | 'admin' | 'settings';
 
 @Component({
   selector: 'app-shell',
@@ -77,6 +77,8 @@ type AppModule = 'home' | 'assets' | 'scm' | 'pos' | 'payroll' | 'idp' | 'insigh
                     <span class="brand-module">Assets</span>
                   } @else if (activeModule() === 'overtime') {
                     <span class="brand-module">Overtime</span>
+                  } @else if (activeModule() === 'leave') {
+                    <span class="brand-module">Leave</span>
                   } @else if (activeModule() === 'sharepoint') {
                     <span class="brand-module">SharePoint</span>
                   } @else if (activeModule() === 'admin') {
@@ -133,6 +135,11 @@ type AppModule = 'home' | 'assets' | 'scm' | 'pos' | 'payroll' | 'idp' | 'insigh
               @if (canShowModule('overtime')) {
                 <button class="module-chip" [class.active]="activeModule() === 'overtime'" (click)="setModule('overtime')">
                   <mat-icon class="chip-icon">more_time</mat-icon><span>Overtime</span>
+                </button>
+              }
+              @if (canShowModule('leave')) {
+                <button class="module-chip" [class.active]="activeModule() === 'leave'" (click)="setModule('leave')">
+                  <mat-icon class="chip-icon">event_note</mat-icon><span>Leave</span>
                 </button>
               }
               @if (canShowModule('sharepoint')) {
@@ -397,6 +404,26 @@ type AppModule = 'home' | 'assets' | 'scm' | 'pos' | 'payroll' | 'idp' | 'insigh
                 <span>{{item.label}}</span>
               </a>
             }
+          } @else if (activeModule() === 'leave') {
+            @for (group of leaveNavGroups; track group.title) {
+              <div class="nav-group">
+                <button class="nav-group-header" (click)="toggleGroup(group.title)">
+                  <mat-icon class="nav-icon">{{group.icon}}</mat-icon>
+                  <span class="nav-group-title">{{group.title}}</span>
+                  <mat-icon class="nav-chevron" [class.expanded]="isGroupExpanded(group.title)">chevron_right</mat-icon>
+                </button>
+                @if (isGroupExpanded(group.title)) {
+                  <div class="nav-group-items">
+                    @for (item of group.items; track item.label) {
+                      <a class="nav-link sub-item" [routerLink]="'/leave' + item.route" routerLinkActive="active-link">
+                        <mat-icon class="nav-icon">{{item.icon}}</mat-icon>
+                        <span>{{item.label}}</span>
+                      </a>
+                    }
+                  </div>
+                }
+              </div>
+            }
           } @else if (activeModule() === 'sharepoint') {
             <a class="nav-link" routerLink="/sharepoint" routerLinkActive="active-link" [routerLinkActiveOptions]="{exact: true}">
               <mat-icon class="nav-icon">home</mat-icon>
@@ -501,6 +528,7 @@ type AppModule = 'home' | 'assets' | 'scm' | 'pos' | 'payroll' | 'idp' | 'insigh
             @else if (activeModule() === 'budget') { v1.0 · MFMA Budget }
             @else if (activeModule() === 'afs') { v4.0 · GRAP/MFMA AFS }
             @else if (activeModule() === 'overtime') { v1.0 · Overtime Mgmt }
+            @else if (activeModule() === 'leave') { v2.0 · Leave Management }
             @else if (activeModule() === 'sharepoint') { Microsoft 365 · SharePoint }
             @else if (activeModule() === 'admin') { System Administration }
             @else if (activeModule() === 'settings') { System Settings }
@@ -750,6 +778,7 @@ export class ShellComponent implements OnInit, OnDestroy {
     else if (url.startsWith('/budget')) mod = 'budget';
     else if (url.startsWith('/afs')) mod = 'afs';
     else if (url.startsWith('/overtime')) mod = 'overtime';
+    else if (url.startsWith('/leave')) mod = 'leave';
     else if (url.startsWith('/sharepoint')) mod = 'sharepoint'; // covers /sharepoint and /sharepoint/uat-assets
     else if (url.startsWith('/settings')) mod = 'settings'; // covers /settings and /settings/:page
     else if (url.startsWith('/admin-settings')) mod = 'admin'; // covers /admin-settings and /admin-settings/:module
@@ -768,6 +797,7 @@ export class ShellComponent implements OnInit, OnDestroy {
       budget: '/budget',
       afs: '/afs',
       overtime: '/overtime',
+      leave: '/leave',
       sharepoint: '/sharepoint',
       admin: '/admin-settings/assets',
       settings: '/settings/access-management'
@@ -1307,6 +1337,64 @@ export class ShellComponent implements OnInit, OnDestroy {
     const me = userCtx?.me() ?? null;
     return this.overtimeNavItems.filter(item => !item.flag || me === null || !!me[item.flag]);
   });
+
+  leaveNavGroups: NavGroup[] = [
+    {
+      title: 'Work Hub', icon: 'grid_view',
+      items: [
+        { label: 'Dashboard', icon: 'dashboard', route: '/dashboard' },
+        { label: 'My Approvals', icon: 'fact_check', route: '/leave-management/approvals' },
+      ]
+    },
+    {
+      title: 'Self-Service', icon: 'person',
+      items: [
+        { label: 'Request Leave', icon: 'edit_note', route: '/leave-management/my-leave' },
+        { label: 'My Calendar', icon: 'today', route: '/leave-management/my-calendar' },
+      ]
+    },
+    {
+      title: 'Leave Management', icon: 'event_note',
+      items: [
+        { label: 'Capture Leave (HR)', icon: 'edit_note', route: '/leave-management/capture' },
+        { label: 'Leave Calendar', icon: 'calendar_month', route: '/leave-management/calendar' },
+        { label: 'Leave Adjustments', icon: 'tune', route: '/leave-management/adjustments' },
+        { label: 'Bulk Upload', icon: 'upload_file', route: '/leave-management/bulk-upload' },
+      ]
+    },
+    {
+      title: 'Processing', icon: 'event_repeat',
+      items: [
+        { label: 'Accrual Runs', icon: 'event_repeat', route: '/leave-management/accrual-runs' },
+        { label: 'Employee Leave Schemes', icon: 'assignment_ind', route: '/leave-management/employee-schemes' },
+        { label: 'Scheme Changes', icon: 'swap_horiz', route: '/leave-management/scheme-changes' },
+      ]
+    },
+    {
+      title: 'Reports', icon: 'bar_chart',
+      items: [
+        { label: 'Leave Register', icon: 'list_alt', route: '/reports/leave-register' },
+        { label: 'Leave Balance', icon: 'account_balance', route: '/reports/leave-balance' },
+        { label: 'Leave Taken', icon: 'event_available', route: '/reports/leave-taken' },
+        { label: 'Leave Taken on a Monday', icon: 'event_note', route: '/reports/leave-taken-on-monday' },
+        { label: 'Captured Leave Transactions', icon: 'receipt_long', route: '/reports/captured-transactions' },
+        { label: 'Leave Transaction Status', icon: 'pending_actions', route: '/reports/transaction-status' },
+      ]
+    },
+    {
+      title: 'Configuration', icon: 'settings',
+      items: [
+        { label: 'Leave', icon: 'settings', route: '/configuration/leave' },
+        { label: 'Leave Approvals', icon: 'approval', route: '/configuration/approvals' },
+      ]
+    },
+    {
+      title: 'System', icon: 'monitor_heart',
+      items: [
+        { label: 'System Status', icon: 'monitor_heart', route: '/system/status' },
+      ]
+    },
+  ];
 
   afsNavGroups: NavGroup[] = [
     {

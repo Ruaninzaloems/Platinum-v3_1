@@ -1,0 +1,32 @@
+@use '../types/leave-type-list';
+
+.toolbar {
+  flex-wrap: wrap;
+  row-gap: 8px;
+
+  .filter {
+    width: auto;
+    min-width: 150px;
+  }
+}
+
+.issues-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: #475569;
+  white-space: nowrap;
+}
+
+.form-banner-error {
+  margin-bottom: 12px;
+}
+
+.badge + .badge {
+  margin-left: 4px;
+}
+
+.result-count .btn {
+  margin-left: 8px;
+}

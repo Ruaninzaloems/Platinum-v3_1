@@ -1,0 +1,398 @@
+<header class="lr-head">
+  <button class="btn lr-back" type="button" (click)="back()"><mat-icon>chevron_left</mat-icon>Back</button>
+  <div class="lr-head-text">
+    @if (adjustment(); as saved) {
+      <h1>
+        {{ typeLabels[saved.adjustmentType] }} {{ saved.documentNumber }}
+        <span class="status-badge" [class]="statusClasses[saved.status]">{{ statusLabel(saved) }}</span>
+      </h1>
+      <p>Captured by {{ saved.capturedBy ?? 'unknown' }} on {{ saved.createdDate | date: 'dd/MM/yyyy HH:mm' }}</p>
+    } @else {
+      <h1>New Leave Adjustment</h1>
+      <p>Capture an opening balance, a balance adjustment or an encashment</p>
+    }
+  </div>
+  <span class="spacer"></span>
+  @if (!loading() && !loadFailed() && context()) {
+    @if (adjustment()) {
+      <button class="btn" type="button" (click)="toggleHistory()" [attr.aria-expanded]="history().open">
+        <mat-icon>history</mat-icon>History
+      </button>
+    }
+    @if (canCancel()) {
+      <button class="btn" type="button" [disabled]="saving()" (click)="cancelAdjustment()"><mat-icon>block</mat-icon>Cancel</button>
+    }
+    @if (editable()) {
+      <button class="btn" [class.btn-primary]="!!adjustment() && !canSubmit()" type="button" [disabled]="saving() || preview()?.canSave === false" (click)="save()">
+        <mat-icon>check</mat-icon>
+        {{ saving() ? 'Saving…' : adjustment()?.status === 'Submitted' ? 'Save & Resubmit' : adjustment() ? 'Save Changes' : 'Save Draft' }}
+      </button>
+    }
+    @if (!adjustment()) {
+      <button class="btn btn-primary" type="button" [disabled]="saving() || preview()?.canSave === false" (click)="save(true)"
+        title="Save the adjustment and send it to the first approver">
+        <mat-icon>send</mat-icon>Submit for Approval
+      </button>
+    }
+    @if (canSubmit()) {
+      <button class="btn btn-primary" type="button" [disabled]="saving() || preview()?.canSave === false" (click)="submitAdjustment()">
+        <mat-icon>send</mat-icon>Submit for Approval
+      </button>
+    }
+  }
+</header>
+
+@if (adjustment()?.status === 'Submitted' && actions()?.notice; as notice) {
+  <div class="lr-banner" role="note"><mat-icon>info_outline</mat-icon><span>{{ notice }}</span></div>
+}
+
+<app-error-popup [message]="bannerError()" [title]="bannerTitle()" [canReload]="conflict()" (reload)="load()" (dismissed)="bannerError.set(null)" />
+<app-error-popup [message]="documentError()" [title]="documentTitle()" (dismissed)="documentError.set(null)" />
+
+@if (loading()) {
+  <div class="lr-card"><div class="lr-empty"><mat-spinner diameter="28" aria-label="Loading adjustment" /></div></div>
+} @else if (loadFailed(); as message) {
+  <div class="lr-card">
+    <div class="lr-empty">
+      <mat-icon>cloud_off</mat-icon>
+      <span class="lr-empty-title">The adjustment could not be loaded</span>
+      <span>{{ message }}</span>
+      <button class="btn btn-sm" type="button" (click)="load()"><mat-icon>refresh</mat-icon>Try again</button>
+    </div>
+  </div>
+} @else {
+  <form class="lr-card" [formGroup]="form" (ngSubmit)="save()" novalidate>
+    <div class="lr-columns">
+      <!-- Left: employee, then the balance of each deduction priority before and after -->
+      <section>
+        <h2 class="lr-section"><mat-icon>person_outline</mat-icon>Employee Details</h2>
+
+        @if (context(); as ctx) {
+          <div class="lr-field">
+            <label>Employee @if (!adjustment()) {<span class="required">*</span>}</label>
+            <div class="lr-selected">
+              <span>{{ employeeLabel(ctx.employee) }}</span>
+              @if (!adjustment()) {
+                <button type="button" class="lr-clear" aria-label="Change employee" (click)="changeEmployee()">×</button>
+              }
+            </div>
+          </div>
+          <dl class="lr-facts">
+            <div><dt>Employee Code</dt><dd>{{ ctx.employee.empCode ?? '—' }}</dd></div>
+            <div><dt>Employee ID</dt><dd>{{ ctx.employee.id }}</dd></div>
+            <div><dt>Start Date</dt><dd>{{ date(ctx.employee.joiningDate) }}</dd></div>
+            <div><dt>Leave Start Date</dt><dd>{{ date(ctx.leaveStartDate) }}</dd></div>
+          </dl>
+          @for (notice of ctx.notices; track notice) {
+            <div class="lr-banner info"><mat-icon>info_outline</mat-icon><span>{{ notice }}</span></div>
+          }
+        } @else {
+          <div class="lr-field lr-picker">
+            <label for="employeeSearch">Employee <span class="required">*</span></label>
+            <input
+              id="employeeSearch"
+              class="form-control"
+              type="search"
+              placeholder="Search by name, employee code or ID"
+              autocomplete="off"
+              [value]="employeeSearch()"
+              (input)="onEmployeeSearch($event)"
+            />
+            @if (employeeOptions().length) {
+              <ul class="lr-options" role="listbox" aria-label="Matching employees">
+                @for (option of employeeOptions(); track option.id) {
+                  <li role="option" tabindex="0" (click)="chooseEmployee(option)" (keydown.enter)="chooseEmployee(option)">
+                    {{ employeeLabel(option) }}
+                  </li>
+                }
+              </ul>
+            }
+          </div>
+        }
+
+        @if (context()) {
+          <div class="lr-section-head">
+            <h2 class="lr-section"><mat-icon>account_balance_wallet</mat-icon>Balances</h2>
+            @if (previewing()) {
+              <mat-spinner diameter="14" aria-label="Checking" />
+            }
+          </div>
+          @if (selectedType(); as type) {
+            <table class="lr-table compact la-grid">
+              <thead>
+                <tr>
+                  <th>Priority</th>
+                  <th class="num">Available</th>
+                  <th>Negative Allowed</th>
+                  <th class="num">Adjustment</th>
+                  <th class="num">New Balance</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (row of grid(); track row.rule.leaveTypeRuleId) {
+                  <tr [class.la-target]="row.target">
+                    <td>{{ row.rule.deductionPriority }}. {{ row.rule.description }}</td>
+                    <td class="num">{{ amount(row.rule.available) }}</td>
+                    <td>{{ negativeAllowed(type) }}</td>
+                    <td class="num" [class.plus]="(row.adjustment ?? 0) > 0" [class.minus]="(row.adjustment ?? 0) < 0">
+                      {{ row.adjustment === null ? '—' : signed(row.adjustment) }}
+                    </td>
+                    <td class="num" [class.minus]="row.after < 0"><b>{{ amount(row.after) }}</b></td>
+                  </tr>
+                } @empty {
+                  <tr><td colspan="5" class="lr-hint">{{ type.description }} has no deduction priorities.</td></tr>
+                }
+              </tbody>
+            </table>
+            <p class="lr-hint">In {{ type.balanceUnit.toLowerCase() }}. Available is the posted balance less leave awaiting approval.</p>
+          } @else {
+            <p class="lr-hint">Choose a leave type to see the employee's balances.</p>
+          }
+          @for (error of recordErrors(); track error) {
+            <div class="lr-banner error"><mat-icon>error_outline</mat-icon><span>{{ error }}</span></div>
+          }
+          @for (warning of warnings(); track warning) {
+            <div class="lr-banner warning"><mat-icon>warning_amber</mat-icon><span>{{ warning }}</span></div>
+          }
+        }
+      </section>
+
+      <!-- Right: what is adjusted -->
+      <section>
+        <h2 class="lr-section"><mat-icon>tune</mat-icon>Adjustment Details</h2>
+        <fieldset [disabled]="saving() || !context()">
+          <div class="lr-pair">
+            <div class="lr-field">
+              <label for="adjustmentType">Adjustment Type <span class="required">*</span></label>
+              <select id="adjustmentType" class="form-control" [class.error]="errorFor('adjustmentType')" formControlName="adjustmentType">
+                @for (kind of kinds(); track kind) {
+                  <option [ngValue]="kind">{{ typeLabels[kind] }}</option>
+                }
+              </select>
+              @if (errorFor('adjustmentType'); as error) {
+                <span class="form-error">{{ error }}</span>
+              } @else if (selectedKind() === 'OpeningBalance' && adjustment()?.status === 'Approved') {
+                <span class="lr-hint">Approved and posted to the balance. A mistake is corrected with a new adjustment.</span>
+              } @else if (selectedKind() === 'OpeningBalance') {
+                <span class="lr-hint">Dated at the leave start date: attach the supporting documents, then submit it for approval; it updates the balance once approved.</span>
+              } @else if (editable()) {
+                <span class="lr-hint">Submit it for approval once saved; it changes the balance once approved.</span>
+              }
+            </div>
+            <div class="lr-field">
+              <label for="leaveTypeId">Leave Type <span class="required">*</span></label>
+              <select id="leaveTypeId" class="form-control" [class.error]="errorFor('leaveTypeId')" formControlName="leaveTypeId">
+                <option [ngValue]="null" disabled>-- Select leave type --</option>
+                @for (type of context()?.leaveTypes ?? []; track type.id) {
+                  <option [ngValue]="type.id">{{ type.description }}</option>
+                }
+              </select>
+              @if (errorFor('leaveTypeId'); as error) {
+                <span class="form-error">{{ error }}</span>
+              } @else if (!context()) {
+                <span class="lr-hint">Select an employee first.</span>
+              }
+            </div>
+          </div>
+
+          <div class="lr-pair">
+            <div class="lr-field">
+              <label for="leaveTypeRuleId">Deduction Priority <span class="required">*</span></label>
+              <select id="leaveTypeRuleId" class="form-control" [class.error]="errorFor('leaveTypeRuleId')" formControlName="leaveTypeRuleId">
+                <option [ngValue]="null" disabled>-- Select priority --</option>
+                @for (rule of rules(); track rule.leaveTypeRuleId) {
+                  <option [ngValue]="rule.leaveTypeRuleId">{{ rule.deductionPriority }}. {{ rule.description }}</option>
+                }
+              </select>
+              @if (errorFor('leaveTypeRuleId'); as error) {
+                <span class="form-error">{{ error }}</span>
+              }
+            </div>
+            <div class="lr-field">
+              <label for="units">
+                {{ selectedKind() === 'Encashment' ? 'Units to Encash' : 'Units' }}
+                @if (selectedType(); as type) {
+                  ({{ type.balanceUnit === 'Hours' ? 'hours' : 'days' }})
+                }
+                <span class="required">*</span>
+              </label>
+              <div class="la-units">
+                @if (selectedKind() !== 'Encashment') {
+                  <select id="direction" class="form-control la-direction" aria-label="Add or deduct" formControlName="direction">
+                    <option value="add">+ Add</option>
+                    <option value="deduct">− Deduct</option>
+                  </select>
+                }
+                <input
+                  id="units"
+                  class="form-control"
+                  type="number"
+                  min="0"
+                  step="0.5"
+                  [class.error]="errorFor('units')"
+                  formControlName="units"
+                  placeholder="0.00"
+                />
+              </div>
+              @if (errorFor('units'); as error) {
+                <span class="form-error">{{ error }}</span>
+              } @else if (encashmentHint(); as hint) {
+                <span class="lr-hint">{{ hint }}</span>
+              }
+            </div>
+          </div>
+
+          <div class="lr-pair">
+            <div class="lr-field">
+              <label for="effectiveDate">Effective Date <span class="required">*</span></label>
+              <div class="lr-date">
+                <input
+                  id="effectiveDate"
+                  class="form-control"
+                  [class.error]="errorFor('effectiveDate')"
+                  formControlName="effectiveDate"
+                  [matDatepicker]="effectivePicker"
+                  placeholder="dd/mm/yyyy"
+                  autocomplete="off"
+                />
+                <mat-datepicker-toggle [for]="effectivePicker" />
+                <mat-datepicker #effectivePicker />
+              </div>
+              @if (errorFor('effectiveDate'); as error) {
+                <span class="form-error">{{ error }}</span>
+              }
+            </div>
+            <div class="lr-field">
+              <label for="manualDocumentNumber">Manual Document Number</label>
+              <input
+                id="manualDocumentNumber"
+                class="form-control"
+                [class.error]="errorFor('manualDocumentNumber')"
+                formControlName="manualDocumentNumber"
+                maxlength="40"
+                placeholder="e.g. HR-2026-001"
+                autocomplete="off"
+              />
+              @if (errorFor('manualDocumentNumber'); as error) {
+                <span class="form-error">{{ error }}</span>
+              }
+            </div>
+          </div>
+
+          <div class="lr-field">
+            <label for="reason">Reason <span class="required">*</span></label>
+            <textarea
+              id="reason"
+              class="form-control"
+              [class.error]="errorFor('reason')"
+              formControlName="reason"
+              maxlength="500"
+              rows="2"
+              placeholder="Why the balance is changed"
+            ></textarea>
+            @if (errorFor('reason'); as error) {
+              <span class="form-error">{{ error }}</span>
+            }
+          </div>
+        </fieldset>
+      </section>
+    </div>
+  </form>
+
+  <!-- Documents -->
+  @if (context()) {
+    <section class="lr-card">
+      <div class="lr-section-head">
+        <h2 class="lr-section"><mat-icon>attach_file</mat-icon>Supporting Documents</h2>
+      </div>
+
+      @if (documents().length || queued().length) {
+        <ul class="lr-documents">
+          @for (doc of documents(); track doc.id) {
+            <li>
+              <mat-icon>description</mat-icon>
+              <div class="lr-doc-text">
+                <a [href]="documentUrl(doc)" target="_blank" rel="noopener">{{ doc.fileName }}</a>
+                <span class="lr-sub">{{ doc.description ?? 'No description' }} · {{ fileSize(doc.sizeBytes) }} · {{ doc.uploadedBy ?? 'unknown' }}, {{ doc.uploadedDate | date: 'dd/MM/yyyy HH:mm' }}</span>
+              </div>
+              @if (canChangeDocuments()) {
+                <button class="btn btn-sm" type="button" (click)="startReplace(doc)">Replace</button>
+                <button class="btn btn-sm" type="button" (click)="deleteDocument(doc)">Delete</button>
+              }
+            </li>
+          }
+          @for (item of queued(); track $index) {
+            <li class="queued">
+              <mat-icon>schedule</mat-icon>
+              <div class="lr-doc-text">
+                <span class="lr-strong">{{ item.file.name }}</span>
+                <span class="lr-sub">{{ item.description || 'No description' }} · {{ fileSize(item.file.size) }} · uploaded when you save</span>
+              </div>
+              <button class="btn btn-sm" type="button" (click)="removeQueued($index)">Remove</button>
+            </li>
+          }
+        </ul>
+      } @else if (adjustment() && !canChangeDocuments()) {
+        <p class="lr-hint">No documents uploaded.</p>
+      }
+
+      @if (adjustment() ? canChangeDocuments() : editable()) {
+        <div class="lr-upload">
+          @if (replacing(); as doc) {
+            <span class="lr-sub">Replacing <b>{{ doc.fileName }}</b> · <a href="" (click)="$event.preventDefault(); startReplace(null)">stop</a></span>
+          }
+          <input
+            class="form-control"
+            placeholder="Document type / description, e.g. Signed balance schedule"
+            maxlength="500"
+            [value]="documentDescription()"
+            (input)="onDescription($event)"
+            aria-label="Document type or description"
+          />
+          <label class="btn" [class.disabled]="uploading()">
+            <mat-icon>upload</mat-icon>{{ uploading() ? 'Uploading…' : replacing() ? 'Choose replacement' : adjustment() ? 'Upload document' : 'Add document' }}
+            <input #fileInput type="file" hidden [disabled]="uploading()" [accept]="uploadAccept" (change)="upload(fileInput)" />
+          </label>
+        </div>
+      }
+    </section>
+  }
+
+  <!-- History -->
+  @if (history().open) {
+    <section class="lr-card">
+      <div class="lr-section-head">
+        <h2 class="lr-section"><mat-icon>history</mat-icon>History</h2>
+        <button class="btn btn-sm" type="button" (click)="toggleHistory()">Close</button>
+      </div>
+      @if (history().loading) {
+        <mat-spinner diameter="20" aria-label="Loading history" />
+      } @else {
+        <table class="lr-table compact">
+          <thead>
+            <tr><th>When</th><th>Change</th><th>By</th><th>Effective</th><th class="num">Units</th><th>Comment</th></tr>
+          </thead>
+          <tbody>
+            @for (entry of history().entries; track $index) {
+              <tr>
+                <td>{{ entry.changedDate | date: 'dd/MM/yyyy HH:mm' }}</td>
+                <td>{{ entry.changeType }}</td>
+                <td>{{ entry.changedBy ?? 'unknown' }}</td>
+                <td>{{ date(entry.effectiveDate) }}</td>
+                <td class="num">{{ signed(entry.units) }}</td>
+                <td>{{ entry.comment ?? '' }}</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      }
+    </section>
+  }
+
+  @if (adjustment()?.cancelledDate) {
+    <p class="lr-hint">
+      Cancelled by {{ adjustment()!.cancelledBy ?? 'unknown' }} on {{ adjustment()!.cancelledDate | date: 'dd/MM/yyyy HH:mm' }}:
+      {{ adjustment()!.cancellationReason }}
+    </p>
+  }
+}

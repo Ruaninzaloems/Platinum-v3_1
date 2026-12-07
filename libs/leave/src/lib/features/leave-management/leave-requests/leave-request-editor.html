@@ -1,0 +1,451 @@
+<header class="lr-head">
+  <button class="btn lr-back" type="button" (click)="back()"><mat-icon>chevron_left</mat-icon>Back</button>
+  <div class="lr-head-text">
+    @if (request(); as saved) {
+      <h1>
+        Leave Request LR-{{ saved.id }}
+        <span class="status-badge" [class]="statusClasses[saved.status]">{{ statusLabels[saved.status] }}</span>
+      </h1>
+      <p>Captured by {{ saved.capturedBy ?? 'unknown' }} on {{ saved.createdDate | date: 'dd/MM/yyyy HH:mm' }}</p>
+    } @else {
+      <h1>New Leave Request</h1>
+      <p>{{ mode === 'hr' ? 'Submit a new employee leave application' : 'Apply for leave for yourself' }}</p>
+    }
+  </div>
+  <span class="spacer"></span>
+  @if (!loading() && !loadFailed() && context()) {
+    @if (request()) {
+      <button class="btn" type="button" (click)="toggleHistory()" [attr.aria-expanded]="history().open">
+        <mat-icon>history</mat-icon>History
+      </button>
+    }
+    @if (actions()?.canCancel) {
+      <button class="btn" type="button" [disabled]="saving()" (click)="cancelRequest()"><mat-icon>block</mat-icon>Cancel Request</button>
+    }
+    @if (actions()?.canCancelApproved) {
+      <button class="btn" type="button" [disabled]="saving()" (click)="cancelRequest()"><mat-icon>event_busy</mat-icon>Cancel Approved Leave</button>
+    }
+    @if (editable()) {
+      <button class="btn" [class.btn-primary]="!!request() && !actions()?.canSubmit" type="button" [disabled]="saving() || preview()?.canSave === false" (click)="save()">
+        <mat-icon>check</mat-icon>{{ saving() ? 'Saving…' : request()?.status === 'Submitted' ? 'Save & Resubmit' : request() ? 'Save Changes' : 'Save Draft' }}
+      </button>
+    }
+    @if (!request()) {
+      <button class="btn btn-primary" type="button" [disabled]="saving() || preview()?.canSave === false" (click)="save(true)"
+        matTooltip="Save the request and send it to the first approver">
+        <mat-icon>send</mat-icon>Submit for Approval
+      </button>
+    }
+    @if (actions()?.canSubmit) {
+      <button class="btn btn-primary" type="button" [disabled]="saving()" (click)="submitRequest()"
+        [matTooltip]="form.dirty ? 'Save your changes first' : 'Submit for approval'">
+        <mat-icon>send</mat-icon>Submit for Approval
+      </button>
+    }
+  }
+</header>
+
+@if ((request()?.status === 'Draft' || request()?.status === 'Submitted') && actions()?.notice; as notice) {
+  <div class="lr-banner" role="note"><mat-icon>info_outline</mat-icon><span>{{ notice }}</span></div>
+}
+@if (request()?.status === 'Submitted' && !editable() && !actions()?.notice) {
+  <div class="lr-banner" role="note"><mat-icon>lock_outline</mat-icon><span>This request has been approved at a level, so it can no longer be changed. It can still be cancelled while it awaits approval.</span></div>
+}
+
+<app-error-popup [message]="bannerError()" [title]="bannerTitle()" [canReload]="conflict()" (reload)="load()" (dismissed)="bannerError.set(null)" />
+<app-error-popup [message]="documentError()" [title]="documentTitle()" (dismissed)="documentError.set(null)" />
+
+@if (loading()) {
+  <div class="lr-card"><div class="lr-empty"><mat-spinner diameter="28" aria-label="Loading leave request" /></div></div>
+} @else if (loadFailed(); as message) {
+  <div class="lr-card">
+    <div class="lr-empty">
+      <mat-icon>cloud_off</mat-icon>
+      <span class="lr-empty-title">The leave request could not be loaded</span>
+      <span>{{ message }}</span>
+      <button class="btn btn-sm" type="button" (click)="load()"><mat-icon>refresh</mat-icon>Try again</button>
+    </div>
+  </div>
+} @else {
+  <form class="lr-card" [formGroup]="form" (ngSubmit)="save()" novalidate>
+    <div class="lr-columns">
+      <!-- Left: employee, then the leave days it charges -->
+      <section>
+        <h2 class="lr-section"><mat-icon>person_outline</mat-icon>Employee Details</h2>
+
+        @if (context(); as ctx) {
+          <div class="lr-field">
+            <label>Employee @if (mode === 'hr' && !request()) {<span class="required">*</span>}</label>
+            <div class="lr-selected">
+              <span>{{ employeeLabel(ctx.employee) }}</span>
+              @if (mode === 'hr' && !request()) {
+                <button type="button" class="lr-clear" aria-label="Change employee" (click)="changeEmployee()">×</button>
+              }
+            </div>
+          </div>
+          <dl class="lr-facts">
+            <div><dt>Employee Code</dt><dd>{{ ctx.employee.empCode ?? '—' }}</dd></div>
+            <div><dt>Employee ID</dt><dd>{{ ctx.employee.id }}</dd></div>
+            <div><dt>Start Date</dt><dd>{{ date(ctx.employee.joiningDate) }}</dd></div>
+            <div><dt>Leave Start Date</dt><dd>{{ date(ctx.leaveStartDate) }}</dd></div>
+            <div><dt>Shift</dt><dd [title]="ctx.employee.shift ?? ''">{{ ctx.employee.shift ?? 'None' }}</dd></div>
+            <div><dt>Rotation</dt><dd [title]="ctx.employee.shiftRotation ?? ''">{{ ctx.employee.shiftRotation ?? 'None' }}</dd></div>
+          </dl>
+          @for (notice of ctx.notices; track notice) {
+            <div class="lr-banner info"><mat-icon>info_outline</mat-icon><span>{{ notice }}</span></div>
+          }
+        } @else if (mode === 'hr') {
+          <div class="lr-field lr-picker">
+            <label for="employeeSearch">Employee <span class="required">*</span></label>
+            <input
+              id="employeeSearch"
+              class="form-control"
+              type="search"
+              placeholder="Search by name, employee code or ID"
+              autocomplete="off"
+              [value]="employeeSearch()"
+              (input)="onEmployeeSearch($event)"
+            />
+            @if (employeeOptions().length) {
+              <ul class="lr-options" role="listbox" aria-label="Matching employees">
+                @for (option of employeeOptions(); track option.id) {
+                  <li role="option" tabindex="0" (click)="chooseEmployee(option)" (keydown.enter)="chooseEmployee(option)">
+                    {{ employeeLabel(option) }}
+                  </li>
+                }
+              </ul>
+            }
+          </div>
+        }
+
+        @if (context()) {
+          <div class="lr-section-head">
+            <h2 class="lr-section"><mat-icon>date_range</mat-icon>Leave Days</h2>
+            @if (preview()?.days?.length) {
+              <button class="btn btn-sm" type="button" (click)="showDays.set(!showDays())">
+                <mat-icon>{{ showDays() ? 'expand_less' : 'expand_more' }}</mat-icon>{{ showDays() ? 'Hide days' : 'Show days' }}
+              </button>
+            }
+          </div>
+          @if (preview(); as p) {
+            @if (p.totalUnits !== null) {
+              <div class="lr-total">
+                <span class="lr-total-value">{{ units(p.totalUnits, p.balanceUnit) }}</span>
+                <span>taken over {{ p.days.length }} calendar day(s)</span>
+                @if (previewing()) {
+                  <mat-spinner diameter="14" aria-label="Calculating" />
+                }
+              </div>
+            }
+            @for (error of recordErrors(); track error) {
+              <div class="lr-banner error"><mat-icon>error_outline</mat-icon><span>{{ error }}</span></div>
+            }
+            @for (warning of warnings(); track warning) {
+              <div class="lr-banner warning"><mat-icon>warning_amber</mat-icon><span>{{ warning }}</span></div>
+            }
+            @if (showDays() && p.days.length) {
+              <div class="lr-days">
+                <table class="lr-table compact">
+                  <thead>
+                    <tr>
+                      <th>Date</th>
+                      <th>Shift</th>
+                      <th class="num">Hours</th>
+                      <th class="num">Taken</th>
+                      <th>Note</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    @for (day of p.days; track day.date) {
+                      <tr [class.muted]="day.chargedUnits === 0">
+                        <td class="nowrap">{{ dayName(day.date) }} {{ date(day.date) }}</td>
+                        <td>{{ day.shiftName ?? '—' }}</td>
+                        <td class="num">{{ day.scheduledHours ?? '—' }}</td>
+                        <td class="num">{{ amount(day.chargedUnits) }}</td>
+                        <td>
+                          @if (day.publicHoliday) {
+                            {{ day.publicHoliday }}
+                          } @else if (day.portion < 1) {
+                            Half day
+                          } @else {
+                            {{ exclusionLabels[day.exclusion] }}
+                          }
+                        </td>
+                      </tr>
+                    }
+                  </tbody>
+                </table>
+              </div>
+            }
+          } @else {
+            <p class="lr-hint">Choose a leave type and dates to see which days are taken, day by day.</p>
+          }
+        }
+      </section>
+
+      <!-- Right: what is requested -->
+      <section>
+        <h2 class="lr-section"><mat-icon>calendar_today</mat-icon>Leave Details</h2>
+        <fieldset [disabled]="saving() || !context()">
+          <div class="lr-pair">
+            <div class="lr-field">
+              <label>Document Number</label>
+              <div class="lr-readonly" [class.placeholder]="!request()">{{ request() ? 'LR-' + request()!.id : 'Auto-generated on save' }}</div>
+            </div>
+            <div class="lr-field">
+              <label for="manualDocumentNumber">Manual Document Number</label>
+              <input
+                id="manualDocumentNumber"
+                class="form-control"
+                [class.error]="errorFor('manualDocumentNumber')"
+                formControlName="manualDocumentNumber"
+                maxlength="40"
+                placeholder="e.g. HR-2026-001"
+                autocomplete="off"
+              />
+              @if (errorFor('manualDocumentNumber'); as error) {
+                <span class="form-error">{{ error }}</span>
+              }
+            </div>
+          </div>
+
+          <div class="lr-pair">
+            <div class="lr-field">
+              <label for="leaveTypeId">Leave Type <span class="required">*</span></label>
+              <select id="leaveTypeId" class="form-control" [class.error]="errorFor('leaveTypeId')" formControlName="leaveTypeId">
+                <option [ngValue]="null" disabled>-- Select leave type --</option>
+                @for (type of context()?.leaveTypes ?? []; track type.id) {
+                  <option [ngValue]="type.id">{{ type.description }}</option>
+                }
+              </select>
+              @if (errorFor('leaveTypeId'); as error) {
+                <span class="form-error">{{ error }}</span>
+              } @else if (!context()) {
+                <span class="lr-hint">Select an employee first.</span>
+              } @else if (selectedType(); as type) {
+                <span class="lr-hint">{{ entitlementHint(type) }}</span>
+              }
+            </div>
+            <div class="lr-field">
+              <label for="leaveReasonId">Reason for Leave <span class="required">*</span></label>
+              <select id="leaveReasonId" class="form-control" [class.error]="errorFor('leaveReasonId')" formControlName="leaveReasonId">
+                <option [ngValue]="null">-- Select reason --</option>
+                @for (reason of selectedType()?.reasons ?? []; track reason.id) {
+                  <option [ngValue]="reason.id">{{ reason.description }}</option>
+                }
+              </select>
+              @if (errorFor('leaveReasonId'); as error) {
+                <span class="form-error">{{ error }}</span>
+              }
+            </div>
+          </div>
+
+          <div class="lr-pair">
+            <div class="lr-field">
+              <label for="startDate">Start Date <span class="required">*</span></label>
+              <div class="lr-date">
+                <input
+                  id="startDate"
+                  class="form-control"
+                  [class.error]="errorFor('startDate')"
+                  formControlName="startDate"
+                  [matDatepicker]="startPicker"
+                  placeholder="dd/mm/yyyy"
+                  autocomplete="off"
+                />
+                <mat-datepicker-toggle [for]="startPicker" />
+                <mat-datepicker #startPicker />
+              </div>
+              <label class="lr-check"><input type="checkbox" formControlName="firstDayIsHalfDay" />{{ singleDay() ? 'Half day' : 'Half day (first day)' }}</label>
+              @if (errorFor('startDate'); as error) {
+                <span class="form-error">{{ error }}</span>
+              }
+            </div>
+            <div class="lr-field">
+              <label for="endDate">End Date <span class="required">*</span></label>
+              <div class="lr-date">
+                <input
+                  id="endDate"
+                  class="form-control"
+                  [class.error]="errorFor('endDate')"
+                  formControlName="endDate"
+                  [matDatepicker]="endPicker"
+                  placeholder="dd/mm/yyyy"
+                  autocomplete="off"
+                />
+                <mat-datepicker-toggle [for]="endPicker" />
+                <mat-datepicker #endPicker />
+              </div>
+              @if (!singleDay()) {
+                <label class="lr-check"><input type="checkbox" formControlName="lastDayIsHalfDay" />Half day (last day)</label>
+              }
+              @if (errorFor('endDate'); as error) {
+                <span class="form-error">{{ error }}</span>
+              }
+            </div>
+          </div>
+
+          @if (selectedType(); as type) {
+            @let s = balanceSummary();
+            <div class="lr-balance">
+              <div class="lr-balance-cols">
+                <!-- V3 §9: one row per deduction priority, in deduction order. -->
+                <table class="lr-balance-grid">
+                  <thead>
+                    <tr>
+                      <th>Deduction Priority</th>
+                      <th class="num">Accrued</th>
+                      <th class="num">Taken</th>
+                      <th class="num">Pending</th>
+                      <th class="num">Available</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    @for (b of balanceRows(); track b.leaveTypeRuleId) {
+                      <tr>
+                        <td>{{ b.deductionPriority }}. {{ b.description }}</td>
+                        <td class="num">{{ amount(b.balance - b.taken) }}</td>
+                        <td class="num minus">{{ amount(-b.taken) }}</td>
+                        <td class="num minus">{{ amount(b.pending) }}</td>
+                        <td class="num"><b>{{ amount(shown(b.available, type)) }}</b></td>
+                      </tr>
+                    } @empty {
+                      <tr><td colspan="5" class="lr-hint">No balances yet.</td></tr>
+                    }
+                  </tbody>
+                </table>
+                <div class="lr-balance-figures">
+                  <div>
+                    <span>Available</span>
+                    <b>{{ amount(shown(s.available, type)) }}</b>
+                  </div>
+                  <div>
+                    <span>This Request</span>
+                    <b>{{ requestTotal() === null ? '0.00' : amount(requestTotal()!) }}</b>
+                  </div>
+                  <div [class.short]="s.available - (requestTotal() ?? 0) < 0">
+                    <span>Balance After</span>
+                    <b>{{ amount(s.available - (requestTotal() ?? 0)) }}</b>
+                  </div>
+                </div>
+              </div>
+            </div>
+          }
+
+          <div class="lr-field">
+            <label for="notes">Notes</label>
+            <textarea id="notes" class="form-control" formControlName="notes" maxlength="1000" rows="2" placeholder="Optional"></textarea>
+          </div>
+        </fieldset>
+      </section>
+    </div>
+  </form>
+
+  <!-- Documents -->
+  @if (showDocuments()) {
+    <section class="lr-card">
+      <div class="lr-section-head">
+        <h2 class="lr-section">
+          <mat-icon>attach_file</mat-icon>Supporting Documents
+          @if (documentRequired()) {
+            <span class="lr-required-badge">Required</span>
+          }
+        </h2>
+      </div>
+      @if (documentRequired() && preview()?.documentRequirementReason; as reason) {
+        <p class="lr-hint lr-requirement">{{ reason }}</p>
+      }
+      @if (documentMissing()) {
+        <div class="lr-banner warning"><mat-icon>warning_amber</mat-icon><span>{{ documentMissingMessage }}</span></div>
+      }
+
+      @if (documents().length || queued().length) {
+        <ul class="lr-documents">
+          @for (doc of documents(); track doc.id) {
+            <li>
+              <mat-icon>description</mat-icon>
+              <div class="lr-doc-text">
+                <a [href]="documentUrl(doc)" target="_blank" rel="noopener">{{ doc.fileName }}</a>
+                <span class="lr-sub">{{ doc.description ?? 'No description' }} · {{ fileSize(doc.sizeBytes) }} · {{ doc.uploadedBy ?? 'unknown' }}, {{ doc.uploadedDate | date: 'dd/MM/yyyy HH:mm' }}</span>
+              </div>
+              @if (canChangeDocuments()) {
+                <button class="btn btn-sm" type="button" (click)="startReplace(doc)">Replace</button>
+                <button class="btn btn-sm" type="button" (click)="deleteDocument(doc)">Delete</button>
+              }
+            </li>
+          }
+          @for (item of queued(); track $index) {
+            <li class="queued">
+              <mat-icon>schedule</mat-icon>
+              <div class="lr-doc-text">
+                <span class="lr-strong">{{ item.file.name }}</span>
+                <span class="lr-sub">{{ item.description || 'No description' }} · {{ fileSize(item.file.size) }} · uploaded when you save the draft</span>
+              </div>
+              <button class="btn btn-sm" type="button" (click)="removeQueued($index)">Remove</button>
+            </li>
+          }
+        </ul>
+      } @else if (!editable() && !canChangeDocuments()) {
+        <p class="lr-hint">No documents uploaded.</p>
+      }
+
+      @if (request() ? canChangeDocuments() : editable()) {
+        <div class="lr-upload">
+          @if (replacing(); as doc) {
+            <span class="lr-sub">Replacing <b>{{ doc.fileName }}</b> · <a href="" (click)="$event.preventDefault(); startReplace(null)">stop</a></span>
+          }
+          <input
+            class="form-control"
+            placeholder="Document type / description, e.g. Medical certificate"
+            maxlength="500"
+            [value]="documentDescription()"
+            (input)="onDescription($event)"
+            aria-label="Document type or description"
+          />
+          <label class="btn" [class.disabled]="uploading()">
+            <mat-icon>upload</mat-icon>{{ uploading() ? 'Uploading…' : replacing() ? 'Choose replacement' : request() ? 'Upload document' : 'Add document' }}
+            <input #fileInput type="file" hidden [disabled]="uploading()" [accept]="uploadAccept" (change)="upload(fileInput)" />
+          </label>
+        </div>
+      }
+    </section>
+  }
+
+  <!-- History -->
+  @if (history().open) {
+    <section class="lr-card">
+      <div class="lr-section-head">
+        <h2 class="lr-section"><mat-icon>history</mat-icon>History</h2>
+        <button class="btn btn-sm" type="button" (click)="toggleHistory()">Close</button>
+      </div>
+      @if (history().loading) {
+        <mat-spinner diameter="20" aria-label="Loading history" />
+      } @else {
+        <table class="lr-table compact">
+          <thead>
+            <tr><th>When</th><th>Change</th><th>By</th><th>Period</th><th class="num">Days</th><th>Comment</th></tr>
+          </thead>
+          <tbody>
+            @for (entry of history().entries; track $index) {
+              <tr>
+                <td>{{ entry.changedDate | date: 'dd/MM/yyyy HH:mm' }}</td>
+                <td>{{ entry.changeType }}</td>
+                <td>{{ entry.changedBy ?? 'unknown' }}</td>
+                <td>{{ date(entry.startDate) }} – {{ date(entry.endDate) }}</td>
+                <td class="num">{{ amount(entry.totalUnits) }}</td>
+                <td>{{ entry.comment ?? '' }}</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      }
+    </section>
+  }
+
+  @if (request()?.cancelledDate) {
+    <p class="lr-hint">
+      Cancelled by {{ request()!.cancelledBy ?? 'unknown' }} on {{ request()!.cancelledDate | date: 'dd/MM/yyyy HH:mm' }}:
+      {{ request()!.cancellationReason }}
+    </p>
+  }
+}

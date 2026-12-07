@@ -1,0 +1,354 @@
+// Only two of the shared config-form patterns are needed, so they are repeated here instead of importing it all.
+.loading {
+  display: flex;
+  justify-content: center;
+  padding: 48px 24px;
+}
+
+.form-hint {
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--text-secondary);
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+// ----- Notices -------------------------------------------------------------------------------------------------
+
+.notice {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin-bottom: 14px;
+  padding: 10px 14px;
+  border: 1px solid #bfdbfe;
+  border-radius: 8px;
+  background: #eff6ff;
+  color: #1e3a8a;
+  font-size: 13px;
+  line-height: 1.5;
+
+  mat-icon {
+    flex: none;
+    font-size: 18px;
+    width: 18px;
+    height: 18px;
+    margin-top: 1px;
+  }
+
+  p {
+    margin: 0;
+  }
+
+  .notes {
+    margin: 4px 0 0;
+    padding-left: 18px;
+    font-size: 12px;
+  }
+}
+
+.notice-warning {
+  border-color: #fde68a;
+  background: #fffbeb;
+  color: #92400e;
+}
+
+.notice-success {
+  border-color: #a7f3d0;
+  background: #ecfdf5;
+  color: #065f46;
+  align-items: center;
+}
+
+.notice-error {
+  border-color: #fecaca;
+  background: #fef2f2;
+  color: #991b1b;
+  align-items: center;
+  margin: 12px 0 0;
+}
+
+// ----- Step layout -----------------------------------------------------------------------------------------------
+
+.workflow-step .step-circle mat-icon {
+  font-size: 16px;
+  width: 16px;
+  height: 16px;
+}
+
+.section-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin-bottom: 12px;
+
+  > div {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  .form-section-title {
+    margin-bottom: 6px;
+  }
+
+  .form-hint {
+    margin: 0;
+  }
+}
+
+.form-card .data-grid {
+  margin: 0;
+  box-shadow: none;
+}
+
+.check-col {
+  width: 1%;
+  text-align: center;
+
+  input {
+    width: 15px;
+    height: 15px;
+    accent-color: var(--primary);
+    cursor: pointer;
+  }
+}
+
+tr.unselected td:not(.check-col) {
+  opacity: 0.5;
+}
+
+.badges,
+.chips {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.chip {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 10px;
+  background: #e3f2fd;
+  color: #1565c0;
+  font-size: 11px;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+
+.chip-dropped {
+  background: #f1f5f9;
+  color: #64748b;
+  text-decoration: line-through;
+  cursor: help;
+}
+
+.cell-warning {
+  margin-top: 2px;
+  font-size: 11px;
+  color: #b45309;
+}
+
+.muted {
+  color: #94a3b8;
+}
+
+// ----- Expanded Leave Type ---------------------------------------------------------------------------------------
+
+.detail-row > td {
+  background: #f8fafc;
+  padding: 12px 16px 14px;
+}
+
+.settings {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: 8px 16px;
+  margin: 0 0 12px;
+
+  dt {
+    font-size: 11px;
+    font-weight: 600;
+    color: #64748b;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+  }
+
+  dd {
+    margin: 2px 0 0;
+    font-size: 13px;
+    color: #1e293b;
+  }
+}
+
+table.rules {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+  background: white;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+
+  th,
+  td {
+    padding: 6px 10px;
+    text-align: left;
+    border-bottom: 1px solid #edf2f7;
+  }
+
+  th {
+    font-size: 11px;
+    font-weight: 600;
+    color: #64748b;
+    text-transform: uppercase;
+    letter-spacing: 0.4px;
+    background: #f8fafc;
+  }
+
+  tr:last-child td {
+    border-bottom: none;
+  }
+
+  .num {
+    text-align: right;
+  }
+}
+
+.pay-check {
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: #ffebee;
+  color: #c62828;
+  font-weight: 600;
+}
+
+.warnings {
+  margin: 10px 0 0;
+  padding-left: 18px;
+  font-size: 12px;
+  color: #92400e;
+
+  li + li {
+    margin-top: 2px;
+  }
+}
+
+// ----- Items that cannot be converted ----------------------------------------------------------------------------
+
+.blocked {
+  border-color: #fde2e2;
+
+  .form-hint {
+    margin: -4px 0 10px;
+  }
+}
+
+.blocked-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+
+  li {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 8px 0;
+    border-bottom: 1px solid #f1f5f9;
+
+    &:last-child {
+      border-bottom: none;
+    }
+  }
+
+  .cell-strong {
+    font-weight: 600;
+    color: #1e293b;
+  }
+
+  .reason {
+    color: #64748b;
+    font-size: 12px;
+  }
+
+  .reason.sub {
+    padding-left: 12px;
+    font-size: 11px;
+  }
+}
+
+// ----- Review ----------------------------------------------------------------------------------------------------
+
+.stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.stat {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 12px 14px;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  background: #f8fafc;
+}
+
+.stat-value {
+  font-size: 18px;
+  font-weight: 700;
+  color: #1e293b;
+}
+
+.stat-label {
+  font-size: 11px;
+  font-weight: 600;
+  color: #64748b;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+.stat-sub {
+  font-size: 12px;
+  color: #94a3b8;
+}
+
+// ----- Actions -------------------------------------------------------------------------------------------------
+
+.wizard-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 4px 0 24px;
+
+  a.btn {
+    text-decoration: none;
+  }
+
+  .btn mat-spinner {
+    display: inline-block;
+  }
+}
+
+.selection-count {
+  font-size: 12px;
+  color: #64748b;
+}
+
+@media (max-width: 640px) {
+  .section-head {
+    flex-wrap: wrap;
+  }
+
+  .wizard-actions {
+    flex-wrap: wrap;
+  }
+}

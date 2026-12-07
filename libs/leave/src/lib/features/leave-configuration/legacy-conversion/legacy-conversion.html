@@ -1,0 +1,466 @@
+<app-error-popup title="Not converted" [message]="error()" (dismissed)="error.set(null)" />
+
+@if (loading()) {
+  <div class="form-card loading">
+    <mat-spinner diameter="32" aria-label="Loading the legacy leave configuration" />
+  </div>
+} @else if (loadFailed()) {
+  <div class="form-card">
+    <div class="empty-state">
+      <mat-icon>cloud_off</mat-icon>
+      <span class="empty-title">The legacy leave configuration could not be loaded</span>
+      <span class="empty-desc">Check that the Platinum Leave API is running, then try again.</span>
+      <button class="btn" type="button" (click)="load()"><mat-icon>refresh</mat-icon>Try again</button>
+    </div>
+  </div>
+} @else if (unavailable(); as reason) {
+  <div class="form-card">
+    <div class="empty-state">
+      <mat-icon>block</mat-icon>
+      <span class="empty-title">The legacy conversion is not available</span>
+      <span class="empty-desc">{{ reason }}</span>
+      <a class="btn" routerLink="../setup"><mat-icon>settings</mat-icon>Leave Setup</a>
+    </div>
+  </div>
+} @else if (preview(); as plan) {
+  @if (step() !== 'done') {
+    <div class="notice notice-info">
+      <mat-icon>info</mat-icon>
+      <div>
+        <p>
+          Converts the legacy EMS Leave Types (Absence Types) and Leave Schemes into Platinum Leave.
+          <strong>It runs once:</strong> anything left out is captured by hand afterwards. Every converted
+          record starts on the Leave Start Date, <strong>{{ plan.leaveStartDate | date: 'dd/MM/yyyy' }}</strong>.
+        </p>
+        <ul class="notes">
+          @for (note of plan.notes; track $index) {
+            <li>{{ note }}</li>
+          }
+        </ul>
+      </div>
+    </div>
+
+    <nav class="workflow-steps" aria-label="Conversion steps">
+      @for (item of steps; track item.key; let i = $index, last = $last) {
+        <div
+          class="workflow-step"
+          [class.active]="step() === item.key"
+          [class.completed]="stepIndex(step()) > i"
+          [attr.aria-current]="step() === item.key ? 'step' : null"
+        >
+          <span class="step-circle">
+            @if (stepIndex(step()) > i) {
+              <mat-icon>check</mat-icon>
+            } @else {
+              {{ i + 1 }}
+            }
+          </span>
+          <span class="step-name">{{ item.label }}</span>
+        </div>
+        @if (!last) {
+          <span class="step-connector" [class.completed]="stepIndex(step()) > i"></span>
+        }
+      }
+    </nav>
+  }
+
+  @switch (step()) {
+    <!-- Step 1: Leave Types ------------------------------------------------------------------------------------ -->
+    @case ('types') {
+      <section class="form-card">
+        <div class="section-head">
+          <div>
+            <h2 class="form-section-title">Leave Types</h2>
+            <p class="form-hint">
+              Each legacy Absence Type becomes a Leave Type, and its legacy leave types become its deduction priorities
+              in the legacy order. Untick anything you do not want converted. Open a row to see the converted values.
+            </p>
+          </div>
+          <span class="spacer"></span>
+          <button class="btn btn-sm" type="button" (click)="selectAllTypes(true)">Select all</button>
+          <button class="btn btn-sm" type="button" (click)="selectAllTypes(false)">Clear</button>
+        </div>
+
+        <div class="data-grid">
+          <table>
+            <thead>
+              <tr>
+                <th class="check-col"><span class="sr-only">Convert</span></th>
+                <th>Legacy Absence Type</th>
+                <th>Converted Leave Type</th>
+                <th class="num">Deduction Priorities</th>
+                <th>To check</th>
+                <th class="actions-col"><span class="sr-only">Details</span></th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (type of convertibleTypes(); track type.absenceTypeId) {
+                <tr [class.unselected]="!selectedTypes().has(type.absenceTypeId)">
+                  <td class="check-col">
+                    <input
+                      type="checkbox"
+                      [checked]="selectedTypes().has(type.absenceTypeId)"
+                      [attr.aria-label]="'Convert ' + type.legacyName"
+                      (change)="toggleType(type)"
+                    />
+                  </td>
+                  <td>{{ type.legacyName }}</td>
+                  <td>
+                    <span class="cell-strong">{{ type.description }}</span>
+                    <div class="cell-sub">{{ type.classification }}</div>
+                  </td>
+                  <td class="num">{{ type.rules.length }}</td>
+                  <td>
+                    <span class="badges">
+                      @if (paymentChecks(type); as count) {
+                        <span class="badge badge-danger">{{ plural(count, 'payment type') }}</span>
+                      }
+                      @if (warningCount(type) - paymentChecks(type); as count) {
+                        <span class="badge badge-warning">{{ plural(count, 'note') }}</span>
+                      }
+                      @if (!warningCount(type)) {
+                        <span class="badge badge-success">Nothing</span>
+                      }
+                    </span>
+                  </td>
+                  <td class="actions-col">
+                    <button
+                      class="action-btn info"
+                      type="button"
+                      [title]="expanded().has(type.absenceTypeId) ? 'Hide details' : 'Show details'"
+                      [attr.aria-label]="'Details of ' + type.legacyName"
+                      [attr.aria-expanded]="expanded().has(type.absenceTypeId)"
+                      (click)="toggleExpanded(type)"
+                    >
+                      <mat-icon>{{ expanded().has(type.absenceTypeId) ? 'expand_less' : 'expand_more' }}</mat-icon>
+                    </button>
+                  </td>
+                </tr>
+                @if (expanded().has(type.absenceTypeId)) {
+                  <tr class="detail-row">
+                    <td colspan="6">
+                      <dl class="settings">
+                        <div>
+                          <dt>Period</dt>
+                          <dd>
+                            {{ type.startDate | date: 'dd/MM/yyyy' }} –
+                            {{ type.endDate ? (type.endDate | date: 'dd/MM/yyyy') : 'Open-ended' }}
+                          </dd>
+                        </div>
+                        @for (setting of type.settings; track setting.label) {
+                          <div>
+                            <dt>{{ setting.label }}</dt>
+                            <dd>{{ setting.value }}</dd>
+                          </div>
+                        }
+                      </dl>
+
+                      <table class="rules">
+                        <thead>
+                          <tr>
+                            <th class="num">#</th>
+                            <th>Deduction Priority</th>
+                            <th>Service Period</th>
+                            <th>Accrual</th>
+                            <th class="num">Max</th>
+                            <th>Forfeit</th>
+                            <th>Payment</th>
+                            <th>Commitment</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          @for (rule of type.rules; track rule.priority) {
+                            <tr>
+                              <td class="num">{{ rule.priority }}</td>
+                              <td>{{ rule.description }}</td>
+                              <td>{{ rule.servicePeriod }}</td>
+                              <td>{{ rule.accrual }}</td>
+                              <td class="num">{{ rule.maxAccumulation ?? '—' }}</td>
+                              <td>{{ rule.forfeit }}</td>
+                              <td>
+                                <span [class.pay-check]="rule.paymentNeedsCheck">{{ rule.paymentType }}</span>
+                              </td>
+                              <td>{{ rule.commitment }}</td>
+                            </tr>
+                          }
+                        </tbody>
+                      </table>
+
+                      @if (warningCount(type)) {
+                        <ul class="warnings">
+                          @for (warning of type.warnings; track $index) {
+                            <li>{{ warning }}</li>
+                          }
+                          @for (rule of type.rules; track rule.priority) {
+                            @for (warning of rule.warnings; track $index) {
+                              <li><strong>{{ rule.description }}:</strong> {{ warning }}</li>
+                            }
+                          }
+                        </ul>
+                      }
+                    </td>
+                  </tr>
+                }
+              }
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      @if (blockedTypes().length) {
+        <section class="form-card blocked">
+          <h2 class="form-section-title">Cannot be converted ({{ blockedTypes().length }})</h2>
+          <p class="form-hint">
+            These legacy Absence Types are skipped. If they are still needed, capture them on the Leave Types page after
+            the conversion.
+          </p>
+          <ul class="blocked-list">
+            @for (type of blockedTypes(); track type.absenceTypeId) {
+              <li>
+                <span class="cell-strong">{{ type.legacyName }}</span>
+                <span class="reason">{{ type.reasons.join(' ') }}</span>
+                @for (rule of type.skippedRules; track $index) {
+                  <span class="reason sub">{{ rule.name }}: {{ rule.reason }}</span>
+                }
+              </li>
+            }
+          </ul>
+        </section>
+      }
+
+      <div class="wizard-actions">
+        <span class="selection-count">{{ plural(selectedTypes().size, 'Leave Type') }} selected</span>
+        <span class="spacer"></span>
+        <button class="btn btn-primary" type="button" [disabled]="!chosenTypes().length" (click)="go('schemes')">
+          Next: Leave Schemes<mat-icon>arrow_forward</mat-icon>
+        </button>
+      </div>
+    }
+
+    <!-- Step 2: Leave Schemes ---------------------------------------------------------------------------------- -->
+    @case ('schemes') {
+      <section class="form-card">
+        <div class="section-head">
+          <div>
+            <h2 class="form-section-title">Leave Schemes</h2>
+            <p class="form-hint">
+              Each legacy Leave Scheme keeps its Condition of Service and the Leave Types selected in step 1. Links to
+              Leave Types that are not converted are left out.
+            </p>
+          </div>
+          <span class="spacer"></span>
+          <button class="btn btn-sm" type="button" (click)="selectAllSchemes(true)">Select all</button>
+          <button class="btn btn-sm" type="button" (click)="selectAllSchemes(false)">Clear</button>
+        </div>
+
+        <div class="data-grid">
+          <table>
+            <thead>
+              <tr>
+                <th class="check-col"><span class="sr-only">Convert</span></th>
+                <th>Leave Scheme</th>
+                <th>Leave Types</th>
+                <th>Not linked</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (scheme of convertibleSchemes(); track scheme.legacySchemeId) {
+                <tr [class.unselected]="!selectedSchemes().has(scheme.legacySchemeId)">
+                  <td class="check-col">
+                    <input
+                      type="checkbox"
+                      [checked]="selectedSchemes().has(scheme.legacySchemeId)"
+                      [attr.aria-label]="'Convert ' + scheme.legacyName"
+                      (change)="toggleScheme(scheme)"
+                    />
+                  </td>
+                  <td>
+                    <span class="cell-strong">{{ scheme.description }}</span>
+                    <div class="cell-sub">{{ scheme.conditionOfService }}</div>
+                    @for (warning of scheme.warnings; track $index) {
+                      <div class="cell-warning">{{ warning }}</div>
+                    }
+                  </td>
+                  <td>
+                    <span class="chips">
+                      @for (link of keptLinks(scheme); track link.absenceTypeId) {
+                        <span class="chip">{{ link.name }}</span>
+                      } @empty {
+                        <span class="badge badge-warning">None</span>
+                      }
+                    </span>
+                  </td>
+                  <td>
+                    <span class="chips">
+                      @for (link of droppedLinks(scheme); track link.absenceTypeId) {
+                        <span class="chip chip-dropped" [title]="droppedReason(link)">{{ link.name }}</span>
+                      } @empty {
+                        <span class="muted">—</span>
+                      }
+                    </span>
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      @if (blockedSchemes().length) {
+        <section class="form-card blocked">
+          <h2 class="form-section-title">Cannot be converted ({{ blockedSchemes().length }})</h2>
+          <ul class="blocked-list">
+            @for (scheme of blockedSchemes(); track scheme.legacySchemeId) {
+              <li>
+                <span class="cell-strong">{{ scheme.legacyName }}</span>
+                <span class="reason">{{ scheme.reasons.join(' ') }}</span>
+              </li>
+            }
+          </ul>
+        </section>
+      }
+
+      <div class="wizard-actions">
+        <button class="btn" type="button" (click)="go('types')"><mat-icon>arrow_back</mat-icon>Back</button>
+        <span class="selection-count">{{ plural(selectedSchemes().size, 'Leave Scheme') }} selected</span>
+        <span class="spacer"></span>
+        <button class="btn btn-primary" type="button" (click)="go('review')">
+          Next: Review<mat-icon>arrow_forward</mat-icon>
+        </button>
+      </div>
+    }
+
+    <!-- Step 3: Review ----------------------------------------------------------------------------------------- -->
+    @case ('review') {
+      <section class="form-card">
+        <h2 class="form-section-title">Review &amp; Convert</h2>
+        <div class="stats">
+          <div class="stat">
+            <span class="stat-value">{{ summary().types }}</span>
+            <span class="stat-label">Leave Types</span>
+            <span class="stat-sub">{{ plural(summary().rules, 'deduction priority', 'deduction priorities') }}</span>
+          </div>
+          <div class="stat">
+            <span class="stat-value">{{ summary().schemes }}</span>
+            <span class="stat-label">Leave Schemes</span>
+            <span class="stat-sub">{{ plural(summary().links, 'Leave Type link') }}</span>
+          </div>
+          <div class="stat">
+            <span class="stat-value">{{ summary().notConvertedTypes + summary().notConvertedSchemes }}</span>
+            <span class="stat-label">Not converted</span>
+            <span class="stat-sub">
+              {{ plural(summary().notConvertedTypes, 'Leave Type') }}, {{ plural(summary().notConvertedSchemes, 'scheme') }},
+              {{ plural(summary().droppedLinks, 'link') }}
+            </span>
+          </div>
+          <div class="stat">
+            <span class="stat-value">{{ plan.leaveStartDate | date: 'dd/MM/yyyy' }}</span>
+            <span class="stat-label">Start date</span>
+            <span class="stat-sub">Leave Start Date from Leave Setup</span>
+          </div>
+        </div>
+
+        <div class="notice notice-warning">
+          <mat-icon>fact_check</mat-icon>
+          <div>
+            <p><strong>Check every Leave Type and Leave Scheme after the conversion.</strong></p>
+            <ul class="notes">
+              @if (summary().paymentChecks) {
+                <li>
+                  {{ plural(summary().paymentChecks, 'deduction priority', 'deduction priorities') }} came across as Half Pay
+                  or No Pay from the legacy system. Confirm the payment type of each.
+                </li>
+              }
+              @if (summary().warnings) {
+                <li>The converted Leave Types carry {{ plural(summary().warnings, 'note') }} about values that were defaulted or dropped (see step 1).</li>
+              }
+              <li>Document requirements, applicable gender and pro-rata settings were defaulted; set them where needed.</li>
+              <li>Employees are not linked to the converted schemes yet: assign them on Employee Leave Schemes.</li>
+            </ul>
+          </div>
+        </div>
+      </section>
+
+      <div class="wizard-actions">
+        <button class="btn" type="button" [disabled]="converting()" (click)="go('schemes')">
+          <mat-icon>arrow_back</mat-icon>Back
+        </button>
+        <span class="spacer"></span>
+        <button class="btn btn-primary" type="button" [disabled]="converting() || !summary().types" (click)="convert()">
+          @if (converting()) {
+            <mat-spinner diameter="16" />Converting…
+          } @else {
+            <mat-icon>sync_alt</mat-icon>Convert
+          }
+        </button>
+      </div>
+    }
+
+    <!-- Done --------------------------------------------------------------------------------------------------- -->
+    @case ('done') {
+      @if (result(); as done) {
+        <div class="notice notice-success" role="status">
+          <mat-icon>check_circle</mat-icon>
+          <span>
+            Converted {{ plural(done.leaveTypes.length, 'Leave Type') }} and {{ plural(done.schemes.length, 'Leave Scheme') }},
+            starting {{ done.leaveStartDate | date: 'dd/MM/yyyy' }}.
+          </span>
+        </div>
+        <div class="notice notice-warning">
+          <mat-icon>fact_check</mat-icon>
+          <span>
+            <strong>Check every converted Leave Type and Leave Scheme now</strong>, especially payment types, document
+            requirements and the deduction priorities, before capturing leave or assigning employees.
+          </span>
+        </div>
+
+        <section class="form-card">
+          <h2 class="form-section-title">Leave Types created</h2>
+          <div class="data-grid">
+            <table>
+              <thead>
+                <tr><th>Leave Type</th><th class="num">Deduction Priorities</th></tr>
+              </thead>
+              <tbody>
+                @for (type of done.leaveTypes; track type.id) {
+                  <tr>
+                    <td><a [routerLink]="['../types', type.id]">{{ type.description }}</a></td>
+                    <td class="num">{{ type.ruleCount }}</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        @if (done.schemes.length) {
+          <section class="form-card">
+            <h2 class="form-section-title">Leave Schemes created</h2>
+            <div class="data-grid">
+              <table>
+                <thead>
+                  <tr><th>Leave Scheme</th><th class="num">Leave Types</th><th>Not linked</th></tr>
+                </thead>
+                <tbody>
+                  @for (scheme of done.schemes; track scheme.id) {
+                    <tr>
+                      <td><a [routerLink]="['../schemes', scheme.id]">{{ scheme.description }}</a></td>
+                      <td class="num">{{ scheme.linkCount }}</td>
+                      <td>{{ scheme.droppedLinks.length ? scheme.droppedLinks.join(', ') : '—' }}</td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          </section>
+        }
+
+        <div class="wizard-actions">
+          <span class="spacer"></span>
+          <a class="btn" routerLink="../schemes">Leave Schemes</a>
+          <a class="btn btn-primary" routerLink="../types">Go to Leave Types</a>
+        </div>
+      }
+    }
+  }
+}

@@ -1,0 +1,107 @@
+<section class="form-section">
+  <div class="editor-header">
+    <div class="editor-title">
+      <h3 class="form-section-title">Terminations</h3>
+    </div>
+    <span class="spacer"></span>
+    <button class="btn" type="button" [disabled]="busy()" (click)="preview()">
+      <mat-icon>visibility</mat-icon>{{ busy() === 'preview' ? 'Working…' : 'Preview' }}
+    </button>
+    <button class="btn btn-primary" type="button" [disabled]="busy()" (click)="process()">
+      <mat-icon>play_arrow</mat-icon>{{ busy() === 'process' ? 'Processing…' : 'Process now' }}
+    </button>
+  </div>
+
+  <p class="form-hint">
+    The day after an employee's end date in EMS, each leave balance is closed: encashed for Leave Types with Encash on
+    Termination, otherwise forfeited. A negative balance (leave taken in advance) is written off. The last part-month
+    accrues only on rules with Pro-rata on Termination. Leave captured later for the last days employed, or an end date
+    corrected or cleared in EMS, corrects the termination on the next pass.
+    @if (workerEnabled()) {
+      Terminations are processed automatically every few minutes, after the accrual runs.
+    } @else {
+      Automatic processing is switched off: use Process now.
+    }
+  </p>
+
+  @if (loadError(); as message) {
+    <div class="form-banner-error" role="alert">{{ message }}</div>
+  }
+  <app-error-popup [message]="error()" [title]="errorTitle()" (dismissed)="error.set(null)" />
+  @if (notice(); as message) {
+    <div class="notice-success" role="status"><mat-icon>check_circle</mat-icon><span>{{ message }}</span></div>
+  }
+
+  @if (previewed(); as changes) {
+    <p class="form-hint">
+      Preview: {{ plural(changes.length, 'termination line') }} would be posted, corrected or reversed now. Nothing has been saved.
+      <button class="btn btn-sm" type="button" (click)="closePreview()">Back to terminations</button>
+    </p>
+  }
+
+  @if (current() === null && !previewed()) {
+    <p class="form-hint">Loading…</p>
+  } @else {
+    <div class="filters">
+      <input class="form-control" type="search" placeholder="Search employee or Leave Type" aria-label="Search terminations" [value]="search()" (input)="onSearch($event)" />
+    </div>
+
+    @if (rows().length === 0) {
+      <p class="form-hint">
+        @if (search()) {
+          No terminations match the search.
+        } @else if (previewed()) {
+          Nothing to post: every terminated employee's leave is closed.
+        } @else {
+          No terminated employees' leave has been closed in the last 18 months.
+        }
+      </p>
+    } @else {
+      <div class="data-grid">
+        <table>
+          <thead>
+            <tr>
+              <th>Employee</th>
+              <th>Leave Type</th>
+              <th>End date</th>
+              <th class="num">Balance</th>
+              <th>Outcome</th>
+              <th class="num">Posted</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (row of rows(); track $index) {
+              <tr>
+                <td>
+                  {{ row.employeeName }}
+                  <div class="cell-sub">{{ row.empCode ?? 'ID ' + row.employeeId }}</div>
+                </td>
+                <td>
+                  {{ row.leaveType ?? '—' }}
+                  @if (row.rule) {
+                    <div class="cell-sub">{{ row.rule }}</div>
+                  }
+                </td>
+                <td class="nowrap">{{ date(row.terminationDate) }}</td>
+                <td class="num">
+                  {{ row.balance | number: '1.2-4' }} {{ unit(row) }}
+                  @if (row.laterUnits !== 0) {
+                    <div class="cell-sub">{{ row.laterUnits | number: '1.2-4' }} dated after the end date not counted</div>
+                  }
+                </td>
+                <td>{{ outcome(row) }}</td>
+                <td class="num">
+                  {{ (row.removed ? 0 : row.postedUnits) | number: '1.2-4' }}
+                  <div class="cell-sub">on {{ date(row.entryDate) }}</div>
+                  @if (row.postedBefore !== null && (row.removed || row.postedBefore !== row.postedUnits)) {
+                    <div class="cell-sub">was {{ row.postedBefore | number: '1.2-4' }}</div>
+                  }
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    }
+  }
+</section>

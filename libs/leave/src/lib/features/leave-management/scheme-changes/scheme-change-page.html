@@ -1,0 +1,346 @@
+@let current = change();
+<a class="back-link" [routerLink]="employeeId() ? ['/leave-management/employee-schemes', employeeId()] : ['/leave-management/scheme-changes']"
+  ><mat-icon>arrow_back</mat-icon>{{ employeeId() ? 'Employee' : 'Scheme Changes' }}</a
+>
+
+<app-error-popup [message]="bannerError()" [canReload]="conflict()" (reload)="reload()" (dismissed)="bannerError.set(null)" />
+
+@if (loading()) {
+  <div class="form-card loading">
+    <mat-spinner diameter="32" aria-label="Loading scheme change" />
+  </div>
+} @else if (loadFailed()) {
+  <div class="form-card">
+    <div class="empty-state">
+      <mat-icon>cloud_off</mat-icon>
+      <span class="empty-title">The scheme change could not be loaded</span>
+      <span class="empty-desc">It may not exist, or the Platinum Leave API is not running.</span>
+      <button class="btn" type="button" (click)="reload()"><mat-icon>refresh</mat-icon>Try again</button>
+    </div>
+  </div>
+} @else {
+  @let i = impact();
+  <div class="page-header">
+    <div>
+      <h1 class="page-title">
+        {{ current ? current.documentNumber + ' · ' : '' }}Change Scheme
+        @if (current) {
+          <span class="status-badge" [class]="'status-' + current.status.toLowerCase()">{{ current.status }}</span>
+        }
+      </h1>
+      <p class="page-subtitle">
+        {{ employeeName() }}{{ empCode() ? ' (' + empCode() + ')' : '' }}
+        @if (start()?.conditionOfService; as cos) {
+          · {{ cos }}
+        }
+      </p>
+    </div>
+  </div>
+
+  @if (!current && start()?.openSchemeChangeId; as openId) {
+    <div class="notice" role="status">
+      <mat-icon>info</mat-icon>
+      <span
+        >{{ employeeName() }} already has an open scheme change.
+        <a [routerLink]="['/leave-management/scheme-changes', openId]">Open SC-{{ openId }}</a></span
+      >
+    </div>
+  }
+
+  <div class="form-card">
+    <section class="form-section">
+      <h3 class="form-section-title"><mat-icon>swap_horiz</mat-icon>The change</h3>
+      <div class="from-to">
+        <div>
+          <span class="label">Current</span>
+          <span class="value">
+            @if (i?.fromAssignmentType === 'NotEntitled') {
+              Not Entitled
+            } @else {
+              {{ i?.fromScheme ?? '—' }}
+            }
+          </span>
+          @if (i?.fromStartDate) {
+            <span class="cell-sub">From {{ date(i!.fromStartDate) }}</span>
+          }
+        </div>
+        <mat-icon class="arrow" aria-hidden="true">arrow_forward</mat-icon>
+        <div>
+          <span class="label">New</span>
+          <span class="value">
+            @if (form.controls.toAssignmentType.value === 'NotEntitled') {
+              Not Entitled
+            } @else {
+              {{ current?.toScheme ?? schemeName(form.controls.toLeaveSchemeId.value) }}
+            }
+          </span>
+          @if (form.controls.effectiveDate.value; as effective) {
+            <span class="cell-sub">From {{ date(isoDate(effective)) }}</span>
+          }
+        </div>
+      </div>
+
+      <form class="change-form" [formGroup]="form" novalidate>
+        <fieldset [disabled]="saving() || !editable()">
+          <div class="form-grid">
+            <div class="form-group">
+              <label for="toAssignmentType">Move to <span class="required">*</span></label>
+              <select id="toAssignmentType" class="form-control" formControlName="toAssignmentType">
+                <option value="Scheme">Another Leave Scheme</option>
+                <option value="NotEntitled">Not Entitled (no accrual)</option>
+              </select>
+            </div>
+            @if (form.controls.toAssignmentType.value === 'Scheme') {
+              <div class="form-group">
+                <label for="toLeaveSchemeId">New Leave Scheme <span class="required">*</span></label>
+                <select
+                  id="toLeaveSchemeId"
+                  class="form-control"
+                  [class.error]="dirty() && errorFor('ToLeaveSchemeId')"
+                  formControlName="toLeaveSchemeId"
+                >
+                  <option [ngValue]="null" disabled>Select…</option>
+                  @for (scheme of eligibleSchemes(); track scheme.id) {
+                    <option [ngValue]="scheme.id">{{ scheme.description }}</option>
+                  }
+                </select>
+                @if (dirty() && errorFor('ToLeaveSchemeId'); as error) {
+                  <span class="form-error">{{ error }}</span>
+                } @else {
+                  <span class="form-hint">Only schemes for the employee's Condition of Service are listed.</span>
+                }
+              </div>
+            }
+            <div class="form-group">
+              <label for="effectiveDate">Effective Date <span class="required">*</span></label>
+              <div class="date-field">
+                <input
+                  id="effectiveDate"
+                  class="form-control"
+                  [class.error]="dirty() && errorFor('EffectiveDate')"
+                  formControlName="effectiveDate"
+                  [matDatepicker]="effectivePicker"
+                  placeholder="dd/mm/yyyy"
+                  autocomplete="off"
+                />
+                <mat-datepicker-toggle [for]="effectivePicker" />
+                <mat-datepicker #effectivePicker />
+              </div>
+              @if (dirty() && errorFor('EffectiveDate'); as error) {
+                <span class="form-error">{{ error }}</span>
+              } @else {
+                <span class="form-hint">The first day of the new assignment; the current one ends the day before.</span>
+              }
+            </div>
+            <div class="form-group span-2">
+              <label for="reason">Reason <span class="required">*</span></label>
+              <textarea
+                id="reason"
+                class="form-control"
+                [class.error]="dirty() && errorFor('Reason')"
+                rows="2"
+                maxlength="500"
+                formControlName="reason"
+              ></textarea>
+              @if (dirty() && errorFor('Reason'); as error) {
+                <span class="form-error">{{ error }}</span>
+              }
+            </div>
+          </div>
+        </fieldset>
+      </form>
+    </section>
+
+    @if (i && i.types.length > 0) {
+      <section class="form-section">
+        <h3 class="form-section-title">
+          <mat-icon>rule</mat-icon>Impact on Leave Types
+          @if (previewing()) {
+            <mat-spinner diameter="14" aria-label="Recalculating" />
+          }
+        </h3>
+        @if (i.estimated && groups().ending.length > 0) {
+          <p class="form-hint">
+            Balances are estimated as at the day before the effective date. The amounts posted are the ones on the effective date,
+            once the last part-month accrual of the Leave Types that end has been processed.
+          </p>
+        }
+
+        <div class="data-grid">
+          <table>
+            <thead>
+              <tr>
+                <th>Leave Type</th>
+                <th>Change</th>
+                <th>Balance</th>
+                <th>What happens</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (type of groups().ending; track type.leaveTypeId) {
+                @let d = decisionOf(type);
+                <tr>
+                  <td class="cell-strong">{{ type.leaveType }}</td>
+                  <td><span class="status-badge status-rejected">{{ groupLabels[type.group] }}</span></td>
+                  <td class="nowrap">
+                    @for (balance of type.balances; track balance.leaveTypeRuleId) {
+                      <div>
+                        {{ balance.balance | number: '1.0-4' }} {{ unit(type) }}
+                        @if (type.balances.length > 1) {
+                          <span class="cell-sub">{{ balance.rule }}</span>
+                        }
+                      </div>
+                    } @empty {
+                      <span class="cell-sub">No balance</span>
+                    }
+                  </td>
+                  <td>
+                    @if (editable()) {
+                      <div class="decision">
+                        <select class="form-control" [value]="d.action ?? ''" (change)="setAction(type, $event)" [attr.aria-label]="'Action for ' + type.leaveType">
+                          @for (action of actions; track action) {
+                            <option [value]="action" [disabled]="action === 'Transfer' && type.transferTargets.length === 0">
+                              {{ actionLabels[action] }}
+                            </option>
+                          }
+                        </select>
+                        @if (d.action === 'Transfer') {
+                          <span class="cell-sub">to</span>
+                          <select class="form-control" [value]="d.targetLeaveTypeId ?? ''" (change)="setTarget(type, $event)" [attr.aria-label]="'Transfer ' + type.leaveType + ' to'">
+                            @for (target of type.transferTargets; track target) {
+                              <option [value]="target">{{ typeName(target) }}</option>
+                            }
+                          </select>
+                        }
+                      </div>
+                    } @else {
+                      {{ d.action ? actionLabels[d.action] : '—' }}{{ d.action === 'Transfer' && d.targetLeaveTypeId ? ' to ' + (type.targetLeaveType ?? typeName(d.targetLeaveTypeId)) : '' }}
+                      @for (balance of type.balances; track balance.leaveTypeRuleId) {
+                        @if (balance.outcome) {
+                          <div class="cell-sub">{{ outcomeLabels[balance.outcome] }}{{ balance.posted ? ' (posted)' : '' }}</div>
+                        }
+                      }
+                    }
+                    @if (rowError(type); as error) {
+                      <span class="form-error">{{ error }}</span>
+                    }
+                  </td>
+                </tr>
+              }
+              @for (type of groups().added; track type.leaveTypeId) {
+                @let d = decisionOf(type);
+                <tr>
+                  <td class="cell-strong">{{ type.leaveType }}</td>
+                  <td><span class="status-badge status-active">{{ groupLabels[type.group] }}</span></td>
+                  <td class="cell-sub">Starts on the effective date</td>
+                  <td>
+                    @if (type.usesCycleStartDate) {
+                      @if (editable()) {
+                        <label class="inline-field"
+                          >Cycles start
+                          <input
+                            type="date"
+                            class="form-control"
+                            [value]="d.cycleStartDate ?? isoDate(form.controls.effectiveDate.value) ?? ''"
+                            (change)="setCycleStart(type, $event)"
+                        /></label>
+                      } @else {
+                        Cycles start {{ date(d.cycleStartDate ?? current?.effectiveDate ?? null) }}
+                      }
+                    } @else {
+                      <span class="cell-sub">Cycles follow the Leave Type</span>
+                    }
+                    @if (rowError(type); as error) {
+                      <span class="form-error">{{ error }}</span>
+                    }
+                  </td>
+                </tr>
+              }
+              @for (type of groups().continuing; track type.leaveTypeId) {
+                <tr class="muted-row">
+                  <td>{{ type.leaveType }}</td>
+                  <td><span class="status-badge status-draft">{{ groupLabels[type.group] }}</span></td>
+                  <td class="cell-sub">Unchanged</td>
+                  <td class="cell-sub">Balance, rules and cycles carry on</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      </section>
+    }
+
+    @if (generalErrors().length > 0 && (dirty() || current)) {
+      <div class="form-banner-error" role="alert">
+        @for (error of generalErrors(); track $index) {
+          <div>{{ error.message }}</div>
+        }
+      </div>
+    }
+
+    @if (current?.decisionReason) {
+      <p class="form-hint">Decision: {{ current!.decisionReason }}</p>
+    }
+    @if (current?.cancellationReason) {
+      <p class="form-hint">Cancelled: {{ current!.cancellationReason }}</p>
+    }
+
+    <div class="form-actions">
+      @if (current) {
+        <span class="form-hint">Captured by {{ current.createdByName ?? 'User ' + current.createdBy }} on {{ current.createdDate | date: 'dd/MM/yyyy HH:mm' }}</span>
+      }
+      <span class="spacer"></span>
+      @if (current && current.status !== 'Draft') {
+        <a class="btn" [routerLink]="['/leave-management/transactions', 'SchemeChange', current.id]"><mat-icon>account_tree</mat-icon>Approval</a>
+      }
+      @if (current?.mayCancel) {
+        <button class="btn btn-danger-outline" type="button" [disabled]="saving()" (click)="cancelChange()">
+          <mat-icon>block</mat-icon>Cancel change
+        </button>
+      }
+      @if (editable()) {
+        <button class="btn" type="button" [disabled]="saving()" (click)="saveDraft()"><mat-icon>save</mat-icon>Save draft</button>
+        <button class="btn btn-primary" type="button" [disabled]="saving()" (click)="submit()">
+          <mat-icon>send</mat-icon>{{ saving() ? 'Saving…' : 'Submit for approval' }}
+        </button>
+      }
+    </div>
+  </div>
+
+  @if (history(); as entries) {
+    @if (entries.length > 0) {
+      <div class="form-card">
+        <section class="form-section">
+          <h3 class="form-section-title"><mat-icon>history</mat-icon>History</h3>
+          <div class="data-grid">
+            <table>
+              <thead>
+                <tr>
+                  <th>When</th>
+                  <th>Change</th>
+                  <th>By</th>
+                  <th>Details</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (entry of entries; track entry.id) {
+                  <tr>
+                    <td class="nowrap">{{ entry.changedDate | date: 'dd/MM/yyyy HH:mm' }}</td>
+                    <td>{{ entry.changeType }}</td>
+                    <td>{{ entry.changedByName ?? 'User ' + entry.changedBy }}</td>
+                    <td>
+                      {{ entry.decisions ?? '' }}
+                      @if (entry.changeReason) {
+                        <div class="cell-sub">{{ entry.changeReason }}</div>
+                      }
+                    </td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        </section>
+      </div>
+    }
+  }
+}

@@ -1,0 +1,136 @@
+<div class="toolbar">
+  <div class="toolbar-search">
+    <input
+      id="leaveReasonSearch"
+      type="search"
+      placeholder="Search reasons or leave types…"
+      aria-label="Search reasons for leave"
+      [value]="search()"
+      (input)="onSearch($event)"
+    />
+  </div>
+  <select
+    id="leaveReasonTypeFilter"
+    class="form-control filter"
+    aria-label="Filter by leave type"
+    (change)="onLeaveType($event)"
+  >
+    <option value="">All leave types</option>
+    @for (type of leaveTypes(); track type[0]) {
+      <option [value]="type[0]" [selected]="leaveTypeId() === type[0]">{{ type[1] }}</option>
+    }
+  </select>
+  <select
+    id="leaveReasonStatusFilter"
+    class="form-control filter"
+    aria-label="Filter by status"
+    (change)="onStatus($event)"
+  >
+    <option value="all">All statuses</option>
+    <option value="enabled">Enabled</option>
+    <option value="disabled">Disabled</option>
+  </select>
+  <span class="spacer"></span>
+  <a class="btn btn-primary" routerLink="new"><mat-icon>add</mat-icon>Add Reason</a>
+</div>
+
+@if (loading()) {
+  <div class="form-card loading">
+    <mat-spinner diameter="32" aria-label="Loading reasons for leave" />
+  </div>
+} @else if (loadFailed()) {
+  <div class="form-card">
+    <div class="empty-state">
+      <mat-icon>cloud_off</mat-icon>
+      <span class="empty-title">The reasons for leave could not be loaded</span>
+      <span class="empty-desc">Check that the Platinum Leave API is running, then try again.</span>
+      <button class="btn" type="button" (click)="load()">
+        <mat-icon>refresh</mat-icon>Try again
+      </button>
+    </div>
+  </div>
+} @else if (filtered().length === 0) {
+  <div class="form-card">
+    <div class="empty-state">
+      <mat-icon>{{ filtering() ? 'search_off' : 'format_list_bulleted' }}</mat-icon>
+      @if (filtering()) {
+        <span class="empty-title">No reasons match the search and filters</span>
+      } @else {
+        <span class="empty-title">No reasons for leave yet</span>
+        <span class="empty-desc"
+          >Leave requests need a reason, so add at least one enabled reason for each leave
+          type.</span
+        >
+        <a class="btn btn-primary" routerLink="new"><mat-icon>add</mat-icon>Add Reason</a>
+      }
+    </div>
+  </div>
+} @else {
+  <div class="data-grid">
+    <table>
+      <thead>
+        <tr>
+          <th>Reason for Leave</th>
+          <th>Leave Type</th>
+          <th>Status</th>
+          <th>Last Changed</th>
+          <th class="actions-col">Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (item of filtered(); track item.id) {
+          <tr class="clickable" (click)="open(item)">
+            <td>
+              <span class="cell-strong">{{ item.description }}</span>
+            </td>
+            <td>
+              {{ item.leaveType }}
+              @if (item.leaveTypeEnded) {
+                <div class="cell-sub">Leave type ended</div>
+              }
+            </td>
+            <td>
+              <span
+                class="status-badge"
+                [class]="item.enabled ? 'status-active' : 'status-draft'"
+                >{{ item.enabled ? 'Enabled' : 'Disabled' }}</span
+              >
+            </td>
+            <td class="nowrap">
+              {{ item.lastChanged | date: 'dd/MM/yyyy' }}
+              <div class="cell-sub">
+                {{ item.lastChangedByName ?? 'User ' + item.lastChangedBy }}
+              </div>
+            </td>
+            <td class="actions-col" (click)="$event.stopPropagation()">
+              <span class="action-bar">
+                <button
+                  class="action-btn info"
+                  type="button"
+                  title="View"
+                  [attr.aria-label]="'View ' + item.description"
+                  (click)="open(item)"
+                >
+                  <mat-icon>visibility</mat-icon>
+                </button>
+                <button
+                  class="action-btn primary"
+                  type="button"
+                  title="Edit"
+                  [attr.aria-label]="'Edit ' + item.description"
+                  (click)="open(item, true)"
+                >
+                  <mat-icon>edit</mat-icon>
+                </button>
+              </span>
+            </td>
+          </tr>
+        }
+      </tbody>
+    </table>
+  </div>
+  <p class="result-count">
+    Showing {{ filtered().length }} of {{ items().length }}
+    {{ items().length === 1 ? 'reason' : 'reasons' }}
+  </p>
+}

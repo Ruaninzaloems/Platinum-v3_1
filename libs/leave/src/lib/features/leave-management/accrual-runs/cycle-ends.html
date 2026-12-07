@@ -1,0 +1,118 @@
+<section class="form-section">
+  <div class="editor-header">
+    <div class="editor-title">
+      <h3 class="form-section-title">Cycle Ends</h3>
+    </div>
+    <span class="spacer"></span>
+    <button class="btn" type="button" [disabled]="busy()" (click)="preview()">
+      <mat-icon>visibility</mat-icon>{{ busy() === 'preview' ? 'Working…' : 'Preview' }}
+    </button>
+    <button class="btn btn-primary" type="button" [disabled]="busy()" (click)="process()">
+      <mat-icon>play_arrow</mat-icon>{{ busy() === 'process' ? 'Processing…' : 'Process now' }}
+    </button>
+  </div>
+
+  <p class="form-hint">
+    When a leave cycle ends, the unused balance of a Leave Type that forfeits unused leave is forfeited, except what its
+    carry-forward rules keep: nothing below the Carry Forward Balance Threshold, otherwise up to the Maximum Carry
+    Forward. Carried units must be used within the Carry Forward Expiry Period (leave uses them first) or they are
+    forfeited too. Leave Types that do not forfeit carry the whole balance forward. Leave captured later for an old
+    cycle corrects its cycle end on the next pass.
+    @if (workerEnabled()) {
+      Ended cycles are closed automatically every few minutes.
+    } @else {
+      Automatic processing is switched off: use Process now.
+    }
+  </p>
+
+  @if (loadError(); as message) {
+    <div class="form-banner-error" role="alert">{{ message }}</div>
+  }
+  <app-error-popup [message]="error()" [title]="errorTitle()" (dismissed)="error.set(null)" />
+  @if (notice(); as message) {
+    <div class="notice-success" role="status"><mat-icon>check_circle</mat-icon><span>{{ message }}</span></div>
+  }
+
+  @if (previewed(); as changes) {
+    <p class="form-hint">
+      Preview: {{ plural(changes.length, 'cycle end') }} would be posted or corrected now. Nothing has been saved.
+      <button class="btn btn-sm" type="button" (click)="closePreview()">Back to cycle ends</button>
+    </p>
+  }
+
+  @if (current() === null && !previewed()) {
+    <p class="form-hint">Loading…</p>
+  } @else {
+    <div class="filters">
+      <input class="form-control" type="search" placeholder="Search employee or Leave Type" aria-label="Search cycle ends" [value]="search()" (input)="onSearch($event)" />
+    </div>
+
+    @if (rows().length === 0) {
+      <p class="form-hint">
+        @if (search()) {
+          No cycle ends match the search.
+        } @else if (previewed()) {
+          Nothing to post: every leave cycle that has ended is closed.
+        } @else {
+          No leave cycles have been closed in the last 18 months.
+        }
+      </p>
+    } @else {
+      <div class="data-grid">
+        <table>
+          <thead>
+            <tr>
+              <th>Employee</th>
+              <th>Leave Type</th>
+              <th>Cycle</th>
+              <th class="num">Balance at end</th>
+              <th class="num">Carried</th>
+              <th class="num">Forfeited</th>
+              <th class="num">Expired</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (row of rows(); track $index) {
+              <tr>
+                <td>
+                  {{ row.employeeName }}
+                  <div class="cell-sub">{{ row.empCode ?? 'ID ' + row.employeeId }}</div>
+                </td>
+                <td>
+                  {{ row.leaveType ?? '—' }}
+                  <div class="cell-sub">{{ settings(row) }}</div>
+                </td>
+                <td class="nowrap">{{ date(row.cycleStartDate) }} – {{ date(row.cycleEndDate) }}</td>
+                <td class="num">{{ row.remaining | number: '1.2-4' }}</td>
+                <td class="num">
+                  {{ row.carried | number: '1.2-4' }}
+                  @if (row.expiryDate) {
+                    <div class="cell-sub">use by {{ date(row.expiryDate) }}</div>
+                  }
+                </td>
+                <td class="num">
+                  {{ row.forfeited | number: '1.2-4' }}
+                  @if (row.forfeited > 0) {
+                    <div class="cell-sub">on {{ date(row.forfeitDate) }}</div>
+                  }
+                  @if (row.forfeitedBefore !== null && row.forfeitedBefore !== row.forfeited) {
+                    <div class="cell-sub">was {{ row.forfeitedBefore | number: '1.2-4' }}</div>
+                  }
+                </td>
+                <td class="num">
+                  {{ row.expired | number: '1.2-4' }}
+                  @if (row.expiryDate) {
+                    <div class="cell-sub">{{ row.usedFromCarried | number: '1.2-4' }} used; on {{ date(row.expiryForfeitDate) }}</div>
+                  }
+                  @if (row.expiredBefore !== null && row.expiredBefore !== row.expired) {
+                    <div class="cell-sub">was {{ row.expiredBefore | number: '1.2-4' }}</div>
+                  }
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    }
+  }
+</section>

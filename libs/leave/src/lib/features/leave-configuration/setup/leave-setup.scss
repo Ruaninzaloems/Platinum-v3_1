@@ -1,0 +1,78 @@
+fieldset {
+  border: 0;
+  min-width: 0;
+}
+
+// Slightly tighter than the global 20px between sections.
+.form-section {
+  margin-bottom: 14px;
+}
+
+// Helper text: one step up from the global 11px muted hint, using the V2 secondary text colour.
+.form-hint {
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--text-secondary);
+}
+
+.loading {
+  display: flex;
+  justify-content: center;
+  padding: 48px 24px;
+}
+
+// Toggle and checkboxes sit outside .form-group so its uppercase label style doesn't reach Material's labels.
+.option-group {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  --mat-checkbox-label-text-size: 13px;
+  --mat-checkbox-label-text-color: #1e293b;
+  --mat-slide-toggle-label-text-size: 13px;
+  --mat-slide-toggle-label-text-weight: 500;
+  --mat-slide-toggle-label-text-color: #1e293b;
+}
+
+.toggle-group {
+  padding-top: 22px;
+}
+
+.checkbox-row {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 24px;
+
+  .form-hint {
+    flex-basis: 100%;
+  }
+}
+
+.days-grid {
+  margin-top: 12px;
+}
+
+// Calendar toggle sits inside the input, matching the V2 form-control height.
+.date-field {
+  position: relative;
+  --mat-icon-button-state-layer-size: 32px;
+  --mdc-icon-button-state-layer-size: 32px;
+
+  .form-control {
+    padding-right: 40px;
+  }
+
+  mat-datepicker-toggle {
+    position: absolute;
+    top: 50%;
+    right: 4px;
+    transform: translateY(-50%);
+    color: #64748b;
+  }
+}
+
+.audit-meta {
+  font-size: 12px;
+  color: var(--text-muted);
+}

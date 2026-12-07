@@ -1,0 +1,322 @@
+// Leave request and leave adjustment editors: the two-column form, employee picker and facts, banners and supporting
+// documents. Page frame styles (header, cards, tables) are global in src/leave-pages.scss.
+
+:host {
+  display: block;
+  font-size: 13px;
+  color: #1e293b;
+}
+
+.lr-columns {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 32px;
+
+  @media (max-width: 900px) {
+    grid-template-columns: 1fr;
+  }
+}
+
+.lr-section {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 18px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid #e8ecf1;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.6px;
+  text-transform: uppercase;
+  color: #475569;
+
+  mat-icon {
+    font-size: 16px;
+    width: 16px;
+    height: 16px;
+    color: #3b82f6;
+  }
+}
+
+fieldset {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+
+.lr-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 16px;
+
+  > label {
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.5px;
+    text-transform: uppercase;
+    color: #64748b;
+  }
+
+  .required {
+    color: #ef5350;
+  }
+
+  // As the Payroll Leave Requests form: 8 x 12 padding, 13px.
+  .form-control {
+    width: 100%;
+    padding: 8px 12px;
+    border-radius: 8px;
+    font-size: 13px;
+  }
+
+  select.form-control {
+    padding-right: 30px;
+  }
+
+  textarea.form-control {
+    resize: vertical;
+  }
+}
+
+.lr-pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+}
+
+.lr-readonly {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  padding: 8px 12px;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  background: #f1f5f9;
+  color: #1e293b;
+
+  &.placeholder {
+    font-style: italic;
+    color: #64748b;
+  }
+}
+
+.lr-hint {
+  margin: 0;
+  font-size: 12px;
+  color: #94a3b8;
+}
+
+.form-error {
+  font-size: 12px;
+  color: #c62828;
+}
+
+.lr-picker {
+  position: relative;
+}
+
+.lr-options {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  right: 0;
+  z-index: 10;
+  margin: 2px 0 0;
+  padding: 4px 0;
+  list-style: none;
+  background: #fff;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  box-shadow: 0 4px 12px rgb(15 43 70 / 8%);
+  max-height: 260px;
+  overflow-y: auto;
+
+  li {
+    padding: 8px 12px;
+    cursor: pointer;
+
+    &:hover,
+    &:focus-visible {
+      background: #eef6ff;
+      outline: none;
+    }
+  }
+}
+
+.lr-selected {
+  display: flex;
+  align-items: center;
+  min-height: 36px;
+  padding: 8px 12px;
+  border: 1px solid #d1d9e6;
+  border-radius: 8px;
+  background: #fff;
+
+  span {
+    flex: 1;
+  }
+}
+
+.lr-clear {
+  border: 0;
+  background: transparent;
+  font-size: 18px;
+  line-height: 1;
+  color: #94a3b8;
+  cursor: pointer;
+
+  &:hover {
+    color: #475569;
+  }
+}
+
+// Employee facts: a compact 2 x 2 grid, label above value.
+.lr-facts {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0 16px;
+  margin: -4px 0 16px;
+
+  div {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 8px 0;
+    border-bottom: 1px solid #f0f3f7;
+    min-width: 0;
+  }
+
+  dt {
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.5px;
+    text-transform: uppercase;
+    color: #64748b;
+  }
+
+  dd {
+    margin: 0;
+    font-size: 12.5px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: #1e293b;
+  }
+}
+
+.lr-section-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin-top: 4px;
+
+  .lr-section {
+    flex: 1;
+  }
+
+  .btn mat-icon {
+    font-size: 16px;
+    width: 16px;
+    height: 16px;
+  }
+}
+
+.lr-banner {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin-bottom: 10px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  font-size: 13px;
+  line-height: 1.45;
+
+  mat-icon {
+    flex-shrink: 0;
+    font-size: 18px;
+    width: 18px;
+    height: 18px;
+  }
+
+  span {
+    flex: 1;
+  }
+
+  &.info {
+    background: #e3f2fd;
+    color: #1565c0;
+  }
+
+  &.warning {
+    background: #fff8e1;
+    color: #b45309;
+  }
+
+  &.error {
+    background: #ffebee;
+    color: #c62828;
+  }
+}
+
+.lr-documents {
+  margin: 0 0 12px;
+  padding: 0;
+  list-style: none;
+
+  li {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 0;
+    border-bottom: 1px solid #f0f3f7;
+
+    > mat-icon {
+      color: #64748b;
+    }
+  }
+
+  a {
+    font-weight: 500;
+    color: #3b82f6;
+  }
+}
+
+.lr-doc-text {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+}
+
+.lr-upload {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+
+  .form-control {
+    flex: 1;
+    min-width: 220px;
+    height: 36px;
+  }
+
+  label.btn {
+    cursor: pointer;
+  }
+
+  label.disabled {
+    opacity: 0.6;
+    pointer-events: none;
+  }
+
+  a {
+    color: #3b82f6;
+  }
+}
+
+.lr-documents li.queued > mat-icon {
+  color: #f59e0b;
+}

@@ -1,0 +1,178 @@
+<ul class="form-hint rules">
+  <li>
+    Every current employee's legacy balance per leave type at the close of
+    <strong>{{ preview() ? (preview()!.asAt | date: 'dd/MM/yyyy') : 'the day before the Leave Start Date' }}</strong>,
+    calculated like the legacy Leave Register: approved transactions only, and leave spread over working days so that
+    only days before the Leave Start Date count. It is loaded as an opening balance on the Leave Start Date.
+  </li>
+  <li>
+    Nothing dated on or after the Leave Start Date is included: the Platinum Leave accrual and cycle-end runs grant and
+    forfeit from then on, and leave taken since must be uploaded separately.
+  </li>
+  <li>
+    Negative balances are only loaded when you decide so. The balances are loaded as <strong>one bulk upload batch</strong>
+    and submitted for approval; employees who already have an opening balance for a deduction priority are not loaded again.
+  </li>
+</ul>
+
+@if (loadError(); as message) {
+  <div class="form-banner-error" role="alert">
+    {{ message }} <button class="btn btn-sm" type="button" [disabled]="busy()" (click)="check()">Try again</button>
+  </div>
+}
+<app-error-popup [message]="error()" [title]="errorTitle()" (dismissed)="error.set(null)" />
+
+@if (result(); as done) {
+  <div class="notice-success" role="status">
+    <mat-icon>check_circle</mat-icon>
+    <span>
+      {{ plural(done.loaded, 'opening balance') }} loaded in
+      @if (done.uploadBatchId) {
+        <a [routerLink]="['/leave-management/transactions', 'BulkUpload', done.uploadBatchId]">{{ done.batchNumber }}</a>
+      }
+      {{ done.approvedAutomatically ? 'and approved (you were the only approver).' : '— submitted for approval.' }}
+    </span>
+  </div>
+}
+
+@if (busy() === 'check' && !preview()) {
+  <p class="form-hint checking">
+    <mat-icon>hourglass_top</mat-icon>Calculating the legacy balances and checking them with the opening-balance rules…
+  </p>
+}
+
+@if (preview(); as result) {
+  <div class="summary">
+    <button type="button" class="status-badge status-active" [class.selected]="filter() === 'ready'" (click)="setFilter('ready')">
+      {{ result.ready }} ready ({{ result.readyUnits | number: '1.0-2' }} days)
+    </button>
+    <button type="button" class="status-badge status-pending" [class.selected]="filter() === 'decision'" (click)="setFilter('decision')">
+      {{ result.needsDecision }} need a decision
+    </button>
+    @if (result.leftOut) {
+      <button type="button" class="status-badge status-draft" [class.selected]="filter() === 'leftOut'" (click)="setFilter('leftOut')">
+        {{ result.leftOut }} left out
+      </button>
+    }
+    <button type="button" class="status-badge status-rejected" [class.selected]="filter() === 'notConverted'" (click)="setFilter('notConverted')">
+      {{ result.notConverted }} not converted
+    </button>
+    @if (result.differs) {
+      <button type="button" class="status-badge status-processing" [class.selected]="filter() === 'differs'" (click)="setFilter('differs')">
+        {{ result.differs }} differ from a start-date sum
+      </button>
+    }
+    @if (filter() !== 'all') {
+      <button class="btn btn-sm" type="button" (click)="setFilter('all')">Show all</button>
+    }
+    <span class="spacer"></span>
+    <button class="btn btn-sm" type="button" [disabled]="busy()" (click)="exportExcel()">
+      <mat-icon>download</mat-icon>{{ busy() === 'export' ? 'Exporting…' : 'Export to Excel' }}
+    </button>
+  </div>
+  <p class="form-hint">
+    Not listed: {{ result.zeroBalances }} zero balances, {{ result.genderExcluded }} Maternity or Paternity balances for the
+    other gender (as the Leave Register leaves them out), {{ result.left }} balances of employees who have left.
+  </p>
+
+  @if (result.loadBlocker; as blocker) {
+    <div class="notice-warning" role="alert">
+      <mat-icon>block</mat-icon>
+      <span><strong>The balances cannot be loaded yet.</strong> {{ blocker }} Then check again.</span>
+    </div>
+  }
+
+  @if (dirty()) {
+    <div class="notice-warning" role="status">
+      <mat-icon>rule</mat-icon>
+      <span>Your decisions on negative balances have changed. Check again to apply them before loading.</span>
+      <button class="btn btn-sm btn-primary" type="button" [disabled]="busy()" (click)="check()">Apply decisions</button>
+    </div>
+  }
+
+  <div class="toolbar-search balances-search">
+    <input
+      type="search"
+      placeholder="Search by employee, number or leave type…"
+      aria-label="Search balances"
+      [value]="search()"
+      (input)="onSearch($event)"
+    />
+  </div>
+
+  <div class="data-grid">
+    <table>
+      <thead>
+        <tr>
+          <th>Employee</th>
+          <th>Legacy Leave Type</th>
+          <th>Converts to</th>
+          <th class="num">Balance</th>
+          <th>Status</th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (row of shown(); track row.rowNumber) {
+          <tr>
+            <td>
+              {{ row.fullName }}
+              <div class="cell-sub">{{ row.employeeNumber }}</div>
+            </td>
+            <td>{{ row.legacyLeaveType }}</td>
+            <td>
+              @if (row.leaveType) {
+                {{ row.leaveType }}
+                <div class="cell-sub">{{ row.rule }}</div>
+              } @else {
+                —
+              }
+            </td>
+            <td class="num" [class.negative]="row.units < 0">{{ row.units | number: '1.0-2' }}</td>
+            <td>
+              <span class="status-badge" [class]="statusClass(row)">{{ statusText(row) }}</span>
+              @if (row.units < 0 && row.leaveType) {
+                <select
+                  class="decision"
+                  [attr.aria-label]="'Decision for ' + row.fullName + ', ' + row.legacyLeaveType"
+                  [value]="decisionOf(row)"
+                  (change)="decide(row, $event)"
+                >
+                  <option value="None">Decide…</option>
+                  <option value="Load">Load as negative</option>
+                  <option value="LeaveOut">Leave out (start at zero)</option>
+                </select>
+              }
+              @for (message of row.messages; track $index) {
+                <div class="message">{{ message }}</div>
+              }
+            </td>
+          </tr>
+        } @empty {
+          <tr>
+            <td colspan="5" class="form-hint">No balances match.</td>
+          </tr>
+        }
+      </tbody>
+    </table>
+  </div>
+  @if (filtered().length > pageSize) {
+    <p class="form-hint">
+      Showing the first {{ pageSize }} of {{ filtered().length }}. Search or filter to narrow the list, or export to Excel.
+    </p>
+  }
+
+  @if (operationId(); as id) {
+    <app-operation-progress [operationId]="id" title="Loading the opening balances" />
+  }
+
+  <div class="form-actions">
+    <span class="spacer"></span>
+    <button class="btn" type="button" [disabled]="busy()" (click)="check()">
+      <mat-icon>refresh</mat-icon>{{ busy() === 'check' ? 'Checking…' : 'Check again' }}
+    </button>
+    <button class="btn btn-primary" type="button" [disabled]="busy() || dirty() || result.ready === 0 || !!result.loadBlocker" (click)="convert()">
+      <mat-icon>publish</mat-icon>
+      {{ busy() === 'convert' ? 'Loading…' : 'Load ' + plural(result.ready, 'opening balance') }}
+    </button>
+  </div>
+}

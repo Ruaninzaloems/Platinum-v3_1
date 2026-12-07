@@ -1,0 +1,264 @@
+<div class="page-header no-print">
+  <div class="page-header-text">
+    <h1 class="page-title">Leave Register</h1>
+    <p class="page-subtitle">Leave balances and approved leave per employee for a date range</p>
+  </div>
+</div>
+
+<form class="form-card lr-filters no-print" [formGroup]="form" (ngSubmit)="run()">
+  <div class="lr-grid">
+    <div class="form-group">
+      <label for="lrFrom">From Date <span class="required">*</span></label>
+      <div class="date-field">
+        <input id="lrFrom" class="form-control" formControlName="from" [matDatepicker]="fromPicker" placeholder="dd/mm/yyyy" autocomplete="off" />
+        <mat-datepicker-toggle [for]="fromPicker" />
+        <mat-datepicker #fromPicker />
+      </div>
+    </div>
+    <div class="form-group">
+      <label for="lrTo">To Date <span class="required">*</span></label>
+      <div class="date-field">
+        <input id="lrTo" class="form-control" formControlName="to" [matDatepicker]="toPicker" placeholder="dd/mm/yyyy" autocomplete="off" />
+        <mat-datepicker-toggle [for]="toPicker" />
+        <mat-datepicker #toPicker />
+      </div>
+    </div>
+    <div class="form-group">
+      <label for="lrSearch">Employee</label>
+      <input id="lrSearch" class="form-control" formControlName="search" placeholder="All, or employee number or name" autocomplete="off" />
+    </div>
+    <div class="form-group">
+      <label for="lrDepartment">Department</label>
+      <select id="lrDepartment" class="form-control" formControlName="departmentId">
+        <option [ngValue]="null">All</option>
+        @for (d of filters()?.departments ?? []; track d.id) {
+          <option [ngValue]="d.id">{{ d.name }}</option>
+        }
+      </select>
+    </div>
+    <div class="form-group">
+      <label for="lrDivision">Division</label>
+      <select id="lrDivision" class="form-control" formControlName="divisionId">
+        <option [ngValue]="null">All</option>
+        @for (d of divisions(); track d.id) {
+          <option [ngValue]="d.id">{{ d.name }}</option>
+        }
+      </select>
+    </div>
+    <div class="form-group">
+      <label for="lrCycle">Cycle</label>
+      <select id="lrCycle" class="form-control" formControlName="cycleId">
+        <option [ngValue]="null">All</option>
+        @for (c of filters()?.cycles ?? []; track c.id) {
+          <option [ngValue]="c.id">{{ c.name }}</option>
+        }
+      </select>
+    </div>
+    <div class="form-group">
+      <label for="lrScheme">Leave Scheme</label>
+      <select id="lrScheme" class="form-control" formControlName="leaveSchemeId">
+        <option [ngValue]="null">All</option>
+        @for (s of filters()?.leaveSchemes ?? []; track s.id) {
+          <option [ngValue]="s.id">{{ s.name }}</option>
+        }
+      </select>
+    </div>
+    <div class="form-group">
+      <label for="lrType">Leave Type</label>
+      <select id="lrType" class="form-control" formControlName="leaveTypeId">
+        <option [ngValue]="null">All</option>
+        @for (t of filters()?.leaveTypes ?? []; track t.id) {
+          <option [ngValue]="t.id">{{ t.name }}</option>
+        }
+      </select>
+    </div>
+  </div>
+
+  <p class="form-hint">
+    Approved leave only. Leave that starts before the From Date or ends after the To Date counts only its days inside
+    the range; earlier days are in the balance brought forward.
+  </p>
+
+  @if (loadError(); as message) {
+    <div class="form-banner-error" role="alert">{{ message }}</div>
+  }
+  <app-error-popup [message]="error()" [title]="errorTitle()" (dismissed)="error.set(null)" />
+
+  <div class="lr-actions">
+    <button class="btn btn-primary" type="submit" [disabled]="busy() !== null">
+      @if (busy() === 'run') {
+        <mat-spinner diameter="14" aria-label="Producing the register" />
+      } @else {
+        <mat-icon>description</mat-icon>
+      }
+      View register
+    </button>
+    <button class="btn" type="button" [disabled]="busy() !== null" (click)="exportExcel()">
+      @if (busy() === 'export') {
+        <mat-spinner diameter="14" aria-label="Creating the Excel file" />
+      } @else {
+        <mat-icon>table_view</mat-icon>
+      }
+      Export to Excel
+    </button>
+    <button class="btn" type="button" [disabled]="!report() || busy() !== null" (click)="print()">
+      <mat-icon>print</mat-icon>Print
+    </button>
+  </div>
+</form>
+
+@if (report(); as r) {
+  <section class="lr-report">
+    <header class="lr-print-head">
+      <div class="lr-org">
+        @if (r.organisationName) {
+          <span class="lr-org-name">{{ r.organisationName }}</span>
+        }
+        <span class="lr-title">Employee Leave Register</span>
+      </div>
+      <dl class="lr-criteria">
+        @for (c of r.criteria; track c.label) {
+          <div><dt>{{ c.label }}:</dt><dd>{{ c.value }}</dd></div>
+        }
+        <div><dt>User:</dt><dd>{{ userName() }}</dd></div>
+        <div><dt>Print Date:</dt><dd>{{ r.generatedAt | date: 'dd/MM/yyyy HH:mm' }}</dd></div>
+      </dl>
+    </header>
+
+    <p class="lr-count">
+      {{ r.employees.length }} {{ r.employees.length === 1 ? 'employee' : 'employees' }} listed
+      @if (r.employeesWithoutLeave > 0) {
+        · {{ r.employeesWithoutLeave }} without leave balances or movements left out
+      }
+    </p>
+
+    @if (r.summary.length) {
+      <div class="data-grid compact-grid lr-summary">
+        <table>
+          <thead>
+            <tr>
+              <th>Leave Type</th>
+              <th class="num">Employees</th>
+              <th class="num">Brought Forward</th>
+              <th class="num">Opening Balances</th>
+              <th class="num">Accrued</th>
+              <th class="num">Taken</th>
+              <th class="num">Adjusted</th>
+              <th class="num">Forfeited</th>
+              <th class="num">Encashed</th>
+              <th class="num">Closing Balance</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (s of r.summary; track s.leaveTypeId) {
+              <tr>
+                <td class="cell-strong">{{ s.description }} <span class="text-muted">({{ s.unit }})</span></td>
+                <td class="num">{{ s.employees }}</td>
+                <td class="num">{{ s.totals.broughtForward | number: '1.2-2' }}</td>
+                <td class="num">{{ s.totals.openingLoaded | number: '1.2-2' }}</td>
+                <td class="num">{{ s.totals.accrued | number: '1.2-2' }}</td>
+                <td class="num">{{ s.totals.taken | number: '1.2-2' }}</td>
+                <td class="num">{{ s.totals.adjusted + s.totals.carriedForward | number: '1.2-2' }}</td>
+                <td class="num">{{ s.totals.forfeited | number: '1.2-2' }}</td>
+                <td class="num">{{ s.totals.encashed | number: '1.2-2' }}</td>
+                <td class="num cell-strong">{{ s.totals.closing | number: '1.2-2' }}</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    }
+
+    @for (e of r.employees; track e.employee.id) {
+      <article class="lr-employee">
+        <div class="lr-emp-head">
+          <div>
+            <span class="lr-emp-name">{{ e.employee.empCode ?? e.employee.id }}&nbsp;&nbsp;{{ e.employee.name }}</span>
+            <span class="lr-emp-sub">Leave Scheme: {{ e.employee.leaveScheme ?? 'None' }}</span>
+          </div>
+          <div class="lr-emp-right">
+            <span>{{ e.employee.department ?? '' }}{{ e.employee.division ? ' · ' + e.employee.division : '' }}</span>
+            <span>
+              @if (e.employee.joiningDate) {
+                Employed from: {{ e.employee.joiningDate | date: 'dd/MM/yyyy' }}
+              }
+              @if (e.employee.endDate) {
+                · Left: {{ e.employee.endDate | date: 'dd/MM/yyyy' }}
+              }
+            </span>
+          </div>
+        </div>
+        <table class="lr-table">
+          <thead>
+            <tr>
+              <th class="lr-col-desc">Leave Type</th>
+              <th>Start Date</th>
+              <th>End Date</th>
+              <th>Document Nr</th>
+              <th class="lr-col-details">Details</th>
+              <th>Capture Date</th>
+              <th class="num">Units</th>
+              <th class="num">Balance</th>
+            </tr>
+          </thead>
+          @for (t of e.leaveTypes; track t.leaveTypeId) {
+            <tbody class="lr-type">
+              <tr class="lr-type-row">
+                <td colspan="8">{{ t.description }} <span class="lr-unit">({{ t.unit }})</span></td>
+              </tr>
+              @for (rule of t.rules; track rule.ruleId) {
+                @if (multiRule(t)) {
+                  <tr class="lr-rule-row">
+                    <td colspan="8">Deduction priority {{ rule.deductionPriority }} · {{ rule.description }}</td>
+                  </tr>
+                }
+                <tr class="lr-bf-row">
+                  <td>Balance brought forward</td>
+                  <td>{{ r.from | date: 'dd/MM/yyyy' }}</td>
+                  <td></td>
+                  <td></td>
+                  <td></td>
+                  <td></td>
+                  <td class="num"></td>
+                  <td class="num">{{ rule.totals.broughtForward | number: '1.2-2' }}</td>
+                </tr>
+                @for (line of rule.lines; track $index) {
+                  <tr [class]="'lr-line lr-' + line.kind">
+                    <td>{{ line.description }}</td>
+                    <td>{{ line.startDate | date: 'dd/MM/yyyy' }}</td>
+                    <td>{{ line.endDate | date: 'dd/MM/yyyy' }}</td>
+                    <td>{{ line.documentNumber ?? '' }}</td>
+                    <td class="lr-col-details">{{ line.details ?? '' }}</td>
+                    <td>{{ line.captureDate ? (line.captureDate | date: 'dd/MM/yyyy') : '' }}</td>
+                    <td class="num lr-units">{{ line.units | number: '1.2-2' }}</td>
+                    <td class="num">{{ line.balance | number: '1.2-2' }}</td>
+                  </tr>
+                }
+                @if (multiRule(t)) {
+                  <tr class="lr-subtotal-row">
+                    <td colspan="2">Priority {{ rule.deductionPriority }} balance</td>
+                    <td>{{ r.to | date: 'dd/MM/yyyy' }}</td>
+                    <td colspan="4"></td>
+                    <td class="num">{{ rule.totals.closing | number: '1.2-2' }}</td>
+                  </tr>
+                }
+              }
+              <tr class="lr-closing-row">
+                <td colspan="2">Closing Balance</td>
+                <td>{{ r.to | date: 'dd/MM/yyyy' }}</td>
+                <td colspan="3"></td>
+                <td class="num"></td>
+                <td class="num">{{ t.totals.closing | number: '1.2-2' }}</td>
+              </tr>
+            </tbody>
+          }
+        </table>
+      </article>
+    } @empty {
+      <div class="form-card empty-state">
+        <mat-icon>event_busy</mat-icon>
+        <span class="empty-title">No leave balances or movements for these filters</span>
+      </div>
+    }
+  </section>
+}

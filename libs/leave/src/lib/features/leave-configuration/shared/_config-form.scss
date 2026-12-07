@@ -1,0 +1,125 @@
+// Page-local form patterns shared by the Leave configuration pages (same values as the Leave Setup page).
+
+fieldset {
+  border: 0;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+}
+
+.form-section {
+  margin-bottom: 14px;
+}
+
+.form-hint {
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--text-secondary);
+}
+
+.loading {
+  display: flex;
+  justify-content: center;
+  padding: 48px 24px;
+}
+
+// Material toggles, checkboxes and radios sit outside .form-group so its uppercase label style doesn't reach them.
+.option-group {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  --mat-checkbox-label-text-size: 13px;
+  --mat-checkbox-label-text-color: #1e293b;
+  --mat-radio-label-text-size: 13px;
+  --mat-radio-label-text-color: #1e293b;
+}
+
+.option-label {
+  font-size: 11px;
+  font-weight: 600;
+  color: #64748b;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+
+  .required {
+    color: #ef5350;
+    margin-left: 2px;
+  }
+}
+
+.radio-row {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 20px;
+}
+
+.checkbox-row {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 24px;
+
+  .form-hint {
+    flex-basis: 100%;
+  }
+}
+
+// Calendar toggle sits inside the input, matching the V2 form-control height.
+.date-field {
+  position: relative;
+  --mat-icon-button-state-layer-size: 32px;
+  --mdc-icon-button-state-layer-size: 32px;
+
+  .form-control {
+    padding-right: 40px;
+  }
+
+  mat-datepicker-toggle {
+    position: absolute;
+    top: 50%;
+    right: 4px;
+    transform: translateY(-50%);
+    color: #64748b;
+  }
+}
+
+// Value with a unit suffix ("days" / "hours") inside the input.
+.unit-field {
+  position: relative;
+
+  .form-control {
+    padding-right: 54px;
+  }
+
+  .unit {
+    position: absolute;
+    top: 50%;
+    right: 12px;
+    transform: translateY(-50%);
+    font-size: 12px;
+    color: #94a3b8;
+    pointer-events: none;
+  }
+}
+
+.audit-meta {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.form-banner {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.read-only-value {
+  padding: 9px 12px;
+  border: 1px dashed #d1d9e6;
+  border-radius: 8px;
+  font-size: 13px;
+  color: #475569;
+  background: #f8fafc;
+}

@@ -1,0 +1,116 @@
+<header class="ws-head">
+  <div>
+    <h1>My Approvals</h1>
+    <p>Leave, adjustments, encashments and opening balances waiting for you, and those you may follow.</p>
+  </div>
+</header>
+
+@if (loadFailed()) {
+  <div class="ws-card ws-empty">
+    <mat-icon>cloud_off</mat-icon>
+    <span>The approvals could not be loaded.</span>
+    <button class="btn btn-sm" type="button" (click)="load()">Try again</button>
+  </div>
+} @else if (inbox(); as data) {
+  @if (!data.processingEnabled) {
+    <div class="ws-banner ws-banner-info" role="note">
+      <mat-icon>info</mat-icon>
+      <span>Approval processing is not switched on yet: you can review transactions, but Approve and Decline stay disabled.</span>
+    </div>
+  }
+
+  <nav class="ws-tabs" role="tablist" aria-label="Approval lists">
+    @for (t of tabs(); track t.id) {
+      <button type="button" role="tab" class="ws-tab" [class.active]="tab() === t.id" [attr.aria-selected]="tab() === t.id" (click)="select(t.id)">
+        {{ t.label }} <span class="ws-count">{{ t.count }}</span>
+      </button>
+    }
+  </nav>
+
+  <div class="ws-filters">
+    <input class="form-control" type="search" placeholder="Employee, number, document or leave type" aria-label="Search" [ngModel]="search()" (ngModelChange)="search.set($event)" />
+    <select class="form-control" aria-label="Transaction type" [ngModel]="type()" (ngModelChange)="type.set($event)">
+      <option value="">All transaction types</option>
+      @for (t of types; track t) {
+        <option [value]="t">{{ typeLabels[t] }}</option>
+      }
+    </select>
+    @if (departments().length) {
+      <select class="form-control" aria-label="Department or division" [ngModel]="department()" (ngModelChange)="department.set($event)">
+        <option value="">All departments</option>
+        @for (d of departments(); track d) {
+          <option [value]="d">{{ d }}</option>
+        }
+      </select>
+    }
+    <select class="form-control" aria-label="Pending level" [ngModel]="level()" (ngModelChange)="level.set($event)">
+      <option value="">Any level</option>
+      @for (n of [1, 2, 3, 4]; track n) {
+        <option [value]="'' + n">Level {{ n }}</option>
+      }
+    </select>
+    <div class="lr-date">
+      <input class="form-control" placeholder="Submitted from dd/mm/yyyy" aria-label="Submitted from" [matDatepicker]="fromPicker" [ngModel]="from()" (ngModelChange)="from.set($event)" />
+      <mat-datepicker-toggle [for]="fromPicker" />
+      <mat-datepicker #fromPicker />
+    </div>
+    <button class="btn btn-sm" type="button" (click)="clear()">Clear</button>
+  </div>
+
+  <div class="ws-card ws-table-card">
+    @if (rows().length === 0) {
+      <div class="ws-empty">
+        <mat-icon>{{ tab() === 'action' ? 'task_alt' : 'inbox' }}</mat-icon>
+        <span>{{ tab() === 'action' ? 'Nothing is waiting for your approval.' : 'Nothing to show here.' }}</span>
+      </div>
+    } @else {
+      <table class="ws-table">
+        <thead>
+          <tr>
+            <th>Document</th>
+            <th>Employee</th>
+            <th>Transaction</th>
+            <th>Leave type</th>
+            <th>Period</th>
+            <th>Units</th>
+            <th>Stage</th>
+            <th>Submitted</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (row of rows(); track row.documentNumber) {
+            <tr class="ws-clickable" tabindex="0" (click)="open(row)" (keydown.enter)="open(row)">
+              <td class="ws-strong"><a [routerLink]="['/leave-management/transactions', row.transactionType, row.id]" (click)="$event.stopPropagation()">{{ row.documentNumber }}</a></td>
+              <td>
+                <div class="ws-strong">{{ row.employee.name }}</div>
+                <div class="ws-sub">{{ row.fileName ?? row.employee.empCode }}{{ row.division ?? row.department ? ' · ' + (row.division ?? row.department) : '' }}</div>
+              </td>
+              <td>{{ typeLabels[row.transactionType] }}</td>
+              <td><span class="ws-swatch" [style.background]="row.leaveTypeColor ?? '#94a3b8'"></span>{{ row.leaveType }}</td>
+              <td class="ws-nowrap">{{ period(row) }}</td>
+              <td class="ws-nowrap">{{ row.lineCount != null ? row.lineCount + (row.lineCount === 1 ? ' row' : ' rows') : units(row.units, row.unit) }}</td>
+              <td>
+                <span class="ws-pill" [class]="toneClass(row.progress.tone)">{{ tab() === 'team' && row.progress.tone !== 'Pending' ? statusLabels[row.status] : row.progress.stage }}</span>
+                @if (row.progress.currentPositions.length && row.progress.tone === 'Pending') {
+                  <div class="ws-sub">{{ holding(row.progress.currentPositions[0]) }}</div>
+                }
+                @for (e of tab() === 'exceptions' ? exceptionsOf(row) : []; track e.kind) {
+                  <div class="ws-sub ws-warn">{{ e.message }}</div>
+                }
+              </td>
+              <td class="ws-nowrap">{{ (row.submittedDate ?? row.createdDate) | date: 'dd/MM/yyyy' }}</td>
+              <td>
+                @if (row.relation) {
+                  <span class="ws-chip" [class.ws-chip-action]="row.relation === 'Action'" [class.ws-chip-override]="row.relation === 'Override'">{{ relationLabels[row.relation] }}</span>
+                }
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    }
+  </div>
+} @else {
+  <div class="ws-card ws-empty"><mat-spinner diameter="28" aria-label="Loading approvals" /></div>
+}

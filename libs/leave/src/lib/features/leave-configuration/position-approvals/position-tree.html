@@ -1,0 +1,136 @@
+<a class="back-link" routerLink="/configuration/approvals/positions"><mat-icon>arrow_back</mat-icon>Position Approvals</a>
+
+@if (loading()) {
+  <div class="form-card loading"><mat-spinner diameter="32" aria-label="Loading the approval tree" /></div>
+} @else if (loadFailed()) {
+  <div class="form-card">
+    <div class="empty-state">
+      <mat-icon>cloud_off</mat-icon>
+      <span class="empty-title">The approval tree could not be loaded</span>
+      <button class="btn" type="button" (click)="load()"><mat-icon>refresh</mat-icon>Try again</button>
+    </div>
+  </div>
+} @else {
+  <section class="form-card">
+    <div class="summary">
+      <span><strong>{{ summary().inTree }}</strong> positions in reporting lines</span>
+      <span><strong>{{ summary().withRole }}</strong> with a Leave role</span>
+      @if (summary().missingRecommender) {
+        <span class="pill pill-recommender" title="Occupied positions with no Leave Recommender above them">
+          <mat-icon>warning</mat-icon>{{ summary().missingRecommender }} missing recommender
+        </span>
+      }
+      @if (summary().missingApprover) {
+        <span class="pill pill-approver" title="A Leave Recommender is found, but no Leave Approver above it">
+          <mat-icon>warning</mat-icon>{{ summary().missingApprover }} missing approver
+        </span>
+      }
+      <span class="text-muted">{{ summary().unlinked }} positions not in any reporting line</span>
+    </div>
+
+    <div class="controls">
+      <div class="segmented" role="group" aria-label="Show">
+        <button type="button" [class.active]="gapsOnly()" (click)="gapsOnly.set(true)">Gaps only</button>
+        <button type="button" [class.active]="!gapsOnly()" (click)="gapsOnly.set(false)">Full tree</button>
+      </div>
+      <input
+        id="treeFilter"
+        class="form-control filter"
+        type="search"
+        placeholder="Filter by position, ID, holder or employee ID…"
+        [value]="filter()"
+        (input)="onFilter($event)"
+      />
+      <button class="btn" type="button" (click)="expandAll()">Expand all</button>
+      <button class="btn" type="button" (click)="collapseAll()">Collapse all</button>
+    </div>
+
+    <div class="legend">
+      <span><i class="swatch bar-recommender"></i>Leave Recommender</span>
+      <span><i class="swatch bar-approver"></i>Leave Approver</span>
+      <span><i class="swatch bar-both"></i>Both</span>
+      <span><i class="swatch gap-recommender"></i>Missing recommender</span>
+      <span><i class="swatch gap-approver"></i>Missing approver</span>
+    </div>
+
+    @if (rows().length === 0) {
+      <div class="empty-state">
+        <mat-icon>{{ filter() || gapsOnly() ? 'search_off' : 'account_tree' }}</mat-icon>
+        <span class="empty-title">
+          @if (gapsOnly() && !filter()) {
+            No gaps: every occupied position has a Leave Recommender and Leave Approver above it
+          } @else if (filter() || gapsOnly()) {
+            No positions match
+          } @else {
+            No reporting lines yet
+          }
+        </span>
+      </div>
+    } @else {
+      <div class="tree" role="tree" aria-label="Leave approval tree">
+        @for (row of rows(); track row.node.position.id) {
+          <div
+            class="tree-row"
+            role="treeitem"
+            [attr.aria-expanded]="row.hasChildren ? row.expanded : null"
+            [class]="bar(row.node)"
+            [class.gap-recommender]="row.node.gap === 'recommender'"
+            [class.gap-approver]="row.node.gap === 'approver'"
+          >
+            <span class="indent" [style.width.px]="row.node.depth * 22"></span>
+            @if (row.hasChildren) {
+              <button
+                class="caret"
+                type="button"
+                [attr.aria-label]="(row.expanded ? 'Collapse ' : 'Expand ') + row.node.position.description"
+                (click)="toggle(row)"
+              >
+                <mat-icon>{{ row.expanded ? 'arrow_drop_down' : 'arrow_right' }}</mat-icon>
+              </button>
+            } @else {
+              <span class="caret-space"></span>
+            }
+            <a class="name" [routerLink]="['/configuration/approvals/positions', row.node.position.id]">{{
+              row.node.position.description
+            }}</a>
+            <span class="pid">{{ row.node.position.id }}</span>
+            @if (row.node.position.holder.isAmbiguous) {
+              <span class="chip chip-conflict">Conflicting acting</span>
+            } @else if (row.node.position.holder.isVacant) {
+              <span class="chip chip-vacant">Vacant</span>
+            } @else {
+              <span class="chip chip-holder"
+                >{{ row.node.position.holder.employeeName
+                }}{{ row.node.position.holder.isActing ? ' (acting)' : '' }}
+                @if (row.node.position.holder.employeeId !== null) {
+                  <span class="eid" title="Employee ID">{{ row.node.position.holder.employeeId }}</span>
+                }</span
+              >
+            }
+            @if (row.node.inLoop) {
+              <span class="chip chip-conflict">Reporting loop</span>
+            }
+            <span class="spacer"></span>
+            @if (row.node.position.isLeaveRecommender) {
+              <span class="tag tag-rec" title="Leave Recommender">REC</span>
+            }
+            @if (row.node.position.isLeaveApprover) {
+              <span class="tag tag-app" title="Leave Approver">APP</span>
+            }
+            @if (row.node.gap === 'recommender') {
+              <mat-icon class="gap-icon" title="No Leave Recommender above this position">warning</mat-icon>
+            } @else if (row.node.gap === 'approver') {
+              <mat-icon class="gap-icon approver" title="No Leave Approver above the Leave Recommender">warning</mat-icon>
+            }
+          </div>
+        }
+      </div>
+    }
+    <p class="risk-note">
+      <mat-icon>info</mat-icon>
+      Gaps follow the organogram routing: positions without the role, vacant positions and positions held by the same
+      person are skipped. A one-level workflow needs a Leave Recommender above; a two-level workflow also needs a Leave
+      Approver above that recommender. Based on today's reporting lines and holders.
+    </p>
+  </section>
+}

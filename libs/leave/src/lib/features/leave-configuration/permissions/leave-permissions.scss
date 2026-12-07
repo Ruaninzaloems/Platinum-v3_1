@@ -1,0 +1,227 @@
+.toolbar {
+  row-gap: 8px;
+
+  .toolbar-search {
+    max-width: 320px;
+  }
+
+  .filter {
+    width: auto;
+    min-width: 200px;
+  }
+}
+
+.view-switch {
+  display: inline-flex;
+  gap: 4px;
+
+  .btn.active {
+    background: #e3f2fd;
+    border-color: #90caf9;
+    color: #1565c0;
+  }
+}
+
+.inline-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: #475569;
+  white-space: nowrap;
+}
+
+.pending-note {
+  font-size: 12px;
+  color: #ef6c00;
+  white-space: nowrap;
+}
+
+.page-note {
+  margin: 0 0 12px;
+  font-size: 12px;
+  color: #64748b;
+}
+
+.form-banner-error {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+// The grid scrolls inside its own box, so the permission headings (top), the role names (left) and the totals
+// (bottom) stay in view however far the roles are scrolled.
+.matrix {
+  overflow: auto;
+  max-height: calc(100vh - 370px);
+  min-height: 320px;
+
+  table {
+    min-width: 1100px;
+    border-collapse: separate;
+    border-spacing: 0;
+  }
+
+  thead th {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+  }
+
+  thead th.role-col {
+    z-index: 3;
+  }
+
+  tfoot td {
+    position: sticky;
+    bottom: 0;
+    z-index: 2;
+  }
+
+  tfoot td.role-col {
+    z-index: 3;
+  }
+
+  tbody tr:hover .role-col {
+    background: #f8fafc;
+  }
+
+  th.perm-col,
+  td.perm-col {
+    text-align: center;
+    width: 1%;
+    padding: 8px 6px;
+  }
+
+  th.perm-col {
+    white-space: normal;
+    vertical-align: bottom;
+    min-width: 72px;
+    text-transform: none;
+    letter-spacing: 0;
+    line-height: 1.25;
+  }
+
+  .perm-label {
+    display: block;
+    font-size: 11px;
+  }
+
+  .perm-label.muted {
+    color: #94a3b8;
+    text-decoration: line-through;
+  }
+
+  .perm-id {
+    display: block;
+    font-size: 10px;
+    font-weight: 400;
+    color: #94a3b8;
+  }
+
+  .role-col {
+    position: sticky;
+    left: 0;
+    z-index: 1;
+    background: white;
+    min-width: 240px;
+  }
+
+  thead .role-col,
+  tfoot .role-col {
+    background: #f8fafc;
+  }
+
+  td.changed {
+    background: #fff8e1;
+  }
+
+  input[type='checkbox'] {
+    width: 16px;
+    height: 16px;
+    accent-color: #1565c0;
+    cursor: pointer;
+  }
+
+  input[type='checkbox']:disabled {
+    cursor: not-allowed;
+  }
+
+  tr.disabled-role .cell-strong {
+    color: #94a3b8;
+  }
+
+  tfoot td {
+    background: #f8fafc;
+    border-top: 2px solid #e2e8f0;
+    font-size: 12px;
+    color: #475569;
+  }
+}
+
+.role-cell {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+
+  .status-badge {
+    margin-left: 6px;
+  }
+}
+
+.row-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 1px solid #e2e8f0;
+  border-radius: 6px;
+  background: #fff;
+  color: #64748b;
+  cursor: pointer;
+
+  mat-icon {
+    font-size: 15px;
+    width: 15px;
+    height: 15px;
+  }
+
+  &:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+  }
+}
+
+.link-btn {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #1565c0;
+  font-size: 11px;
+  cursor: pointer;
+
+  &:hover {
+    text-decoration: underline;
+  }
+}
+
+.members-row td {
+  background: #f8fafc;
+}
+
+.members {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 20px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+
+  li {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 6px;
+  }
+}

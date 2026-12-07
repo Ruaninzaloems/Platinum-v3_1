@@ -1,0 +1,57 @@
+.section-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.data-grid td {
+  vertical-align: top;
+}
+
+tr.inactive td {
+  color: #94a3b8;
+}
+
+.nowrap {
+  white-space: nowrap;
+}
+
+.extra-form {
+  margin: 8px 0 16px;
+  padding: 14px 16px;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  background: #fbfcfe;
+}
+
+.span-all {
+  grid-column: 1 / -1;
+}
+
+// Shared by the Additional Leave Types and Cycle Start Dates forms (both components load this file).
+// The fieldset only disables the form while saving; it has no box of its own.
+fieldset {
+  border: 0;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+}
+
+// Calendar toggle sits inside the input (same as the Leave configuration pages).
+.date-field {
+  position: relative;
+  --mat-icon-button-state-layer-size: 32px;
+  --mdc-icon-button-state-layer-size: 32px;
+
+  .form-control {
+    padding-right: 40px;
+  }
+
+  mat-datepicker-toggle {
+    position: absolute;
+    top: 50%;
+    right: 4px;
+    transform: translateY(-50%);
+    color: #64748b;
+  }
+}

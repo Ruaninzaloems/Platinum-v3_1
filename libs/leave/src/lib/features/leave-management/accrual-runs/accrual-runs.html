@@ -1,0 +1,177 @@
+<div class="form-card">
+  <div class="editor-header">
+    <div class="editor-title">
+      <h2>Accrual Runs</h2>
+      <span class="editor-sub">Leave accruals posted for each final payroll run</span>
+    </div>
+    <span class="spacer"></span>
+    <button class="btn" type="button" [disabled]="busy()" (click)="detect()">
+      <mat-icon>sync</mat-icon>{{ busy() === 'detect' ? 'Checking…' : 'Check for final runs' }}
+    </button>
+  </div>
+
+  <p class="form-hint">
+    Each final payroll run (not trial or ad hoc runs) of a pay period ending on or after the Leave Start Date becomes an
+    accrual run. Processing it posts monthly, yearly and once-off accruals for the employees paid in that run, dated at
+    the period end; leave can use an accrual from that date. Runs of a payroll cycle are processed in period order.
+    @if (workerEnabled()) {
+      New final runs are found and processed automatically every few minutes.
+    } @else {
+      Automatic processing is switched off: use Process now.
+    }
+  </p>
+
+  @if (loadError(); as message) {
+    <div class="form-banner-error" role="alert">{{ message }}</div>
+  }
+  <app-error-popup [message]="error()" [title]="errorTitle()" (dismissed)="error.set(null)" />
+  @if (notice(); as message) {
+    <div class="notice-success" role="status"><mat-icon>check_circle</mat-icon><span>{{ message }}</span></div>
+  }
+
+  @if (runs() === null) {
+    <p class="form-hint">Loading…</p>
+  } @else if (runs()!.length === 0) {
+    <p class="form-hint">No accrual runs yet. Use "Check for final runs" once payroll has run its final run for a period.</p>
+  } @else {
+    <div class="data-grid">
+      <table>
+        <thead>
+          <tr>
+            <th>Payroll cycle</th>
+            <th>Pay period</th>
+            <th>Final run</th>
+            <th>Status</th>
+            <th>Employees</th>
+            <th>Accruals</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (run of runs(); track run.id) {
+            <tr class="run-row" [class.selected]="shown()?.run?.id === run.id" (click)="open(run)">
+              <td class="cell-strong">{{ run.cycleName }}</td>
+              <td class="nowrap">{{ period(run) }}</td>
+              <td class="nowrap">{{ run.emsProcessedDate ? (run.emsProcessedDate | date: 'dd/MM/yyyy') : '—' }}</td>
+              <td>
+                <span class="status-badge" [class]="statusClass(run.status)">{{ statusLabels[run.status] }}</span>
+                @if (run.startedBy && run.status !== 'Detected') {
+                  <div class="cell-sub">{{ run.startedBy }}{{ run.completedAt ? ', ' + (run.completedAt | date: 'dd/MM/yyyy HH:mm') : '' }}</div>
+                }
+                @if (run.errorMessage) {
+                  <div class="message">{{ run.errorMessage }}</div>
+                } @else if (!run.canProcess && run.status !== 'Completed' && run.waitingFor) {
+                  <div class="cell-sub">{{ run.waitingFor }}</div>
+                }
+              </td>
+              <td>{{ run.status === 'Detected' ? '—' : run.employeeCount }}</td>
+              <td>
+                @if (run.status === 'Detected') {
+                  —
+                } @else {
+                  {{ run.postedLineCount }}
+                  @if (run.failedLineCount > 0) {
+                    <div class="message">{{ plural(run.failedLineCount, 'failure') }}</div>
+                  }
+                }
+              </td>
+              <td class="nowrap" (click)="$event.stopPropagation()">
+                @if (run.status !== 'Completed') {
+                  <button class="btn btn-sm" type="button" [disabled]="busy()" (click)="preview(run)">
+                    <mat-icon>visibility</mat-icon>{{ busy() === 'preview' && shown()?.run?.id !== run.id ? 'Working…' : 'Preview' }}
+                  </button>
+                }
+                @if (run.canProcess) {
+                  <button class="btn btn-sm btn-primary" type="button" [disabled]="busy()" (click)="process(run)">
+                    <mat-icon>play_arrow</mat-icon>{{ busy() === 'process' ? 'Processing…' : 'Process now' }}
+                  </button>
+                }
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  }
+
+  @if (shown(); as current) {
+    <section class="form-section">
+      <h3 class="form-section-title">
+        {{ current.preview ? 'Preview' : 'Accruals' }}: {{ current.run.cycleName }}, {{ period(current.run) }}
+      </h3>
+      @if (current.preview) {
+        <p class="form-hint">
+          What processing would post now for the {{ plural(current.employeeCount ?? 0, 'employee') }} paid in this run.
+          Nothing has been saved.
+        </p>
+      }
+
+      <div class="summary">
+        @for (o of outcomes; track o) {
+          <span class="status-badge" [class]="outcomeClass(o)">{{ counts()[o] }} {{ outcomeLabels[o] }}</span>
+        }
+      </div>
+
+      <div class="filters">
+        <input class="form-control" type="search" placeholder="Search employee or Leave Type" aria-label="Search lines" [value]="search()" (input)="onSearch($event)" />
+        <select class="form-control" aria-label="Outcome" (change)="onOutcome($event)">
+          <option value="" [selected]="outcome() === ''">All outcomes</option>
+          @for (o of outcomes; track o) {
+            <option [value]="o" [selected]="outcome() === o">{{ outcomeLabels[o] }}</option>
+          }
+        </select>
+      </div>
+
+      @if (busy() === 'lines') {
+        <p class="form-hint">Loading…</p>
+      } @else if (lines().length === 0) {
+        <p class="form-hint">{{ current.lines.length === 0 ? 'Nothing to post in this run.' : 'No lines match the filter.' }}</p>
+      } @else {
+        <div class="data-grid">
+          <table>
+            <thead>
+              <tr>
+                <th>Employee</th>
+                <th>Leave Type</th>
+                <th>Accrual</th>
+                <th class="num">Units</th>
+                <th>Outcome</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (line of lines(); track $index) {
+                <tr>
+                  <td>
+                    {{ line.employeeName }}
+                    <div class="cell-sub">{{ line.empCode ?? 'ID ' + line.employeeId }}</div>
+                  </td>
+                  <td>{{ line.leaveType ?? '—' }}</td>
+                  <td>
+                    {{ line.kind ? kindLabels[line.kind] : '—' }}
+                    @if (line.keyDate) {
+                      <div class="cell-sub">for {{ date(line.keyDate) }}</div>
+                    }
+                  </td>
+                  <td class="num">
+                    @if (line.postedUnits !== null) {
+                      {{ line.postedUnits | number: '1.2-4' }}
+                    } @else {
+                      —
+                    }
+                  </td>
+                  <td>
+                    <span class="status-badge" [class]="outcomeClass(line.outcome)">{{ outcomeLabels[line.outcome] }}</span>
+                    <div [class]="line.outcome === 'Failed' ? 'message' : 'cell-sub'">{{ line.message }}</div>
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      }
+    </section>
+  }
+
+  <app-cycle-ends [workerEnabled]="workerEnabled()" />
+  <app-terminations [workerEnabled]="workerEnabled()" />
+</div>

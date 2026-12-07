@@ -1,0 +1,194 @@
+<header class="cal-head">
+  <div>
+    <h1>My Calendar</h1>
+    <p>Your shifts, public holidays and leave</p>
+  </div>
+  <span class="spacer"></span>
+  <div class="cal-toggle" role="tablist" aria-label="Calendar view">
+    <button type="button" role="tab" [class.active]="view() === 'month'" [attr.aria-selected]="view() === 'month'" (click)="setView('month')">
+      <mat-icon>calendar_view_month</mat-icon>Month
+    </button>
+    <button type="button" role="tab" [class.active]="view() === 'year'" [attr.aria-selected]="view() === 'year'" (click)="setView('year')">
+      <mat-icon>calendar_today</mat-icon>Year
+    </button>
+  </div>
+  <a class="btn btn-primary" routerLink="/leave-management/my-leave/new"><mat-icon>add</mat-icon>Request Leave</a>
+</header>
+
+<div class="cal-bar">
+  <button class="btn btn-sm" type="button" (click)="goToday()">Today</button>
+  <button class="cal-nav" type="button" aria-label="Previous" (click)="move(-1)"><mat-icon>chevron_left</mat-icon></button>
+  <button class="cal-nav" type="button" aria-label="Next" (click)="move(1)"><mat-icon>chevron_right</mat-icon></button>
+  <h2>{{ title() }}</h2>
+  @if (loading()) {
+    <mat-spinner diameter="16" aria-label="Loading" />
+  }
+  <span class="spacer"></span>
+  <div class="cal-legend">
+    @for (type of legendTypes(); track type.name) {
+      <span><i class="dot" [style.background]="type.color"></i>{{ type.name }}</span>
+    }
+    <span><i class="key approved"></i>Approved</span>
+    <span><i class="key pending"></i>Awaiting approval</span>
+    <span><i class="key draft"></i>Draft</span>
+    <span><i class="key off"></i>Off day</span>
+    <span><i class="key holiday"></i>Public holiday</span>
+  </div>
+</div>
+
+@if (loadFailed(); as message) {
+  <div class="cal-card cal-empty">
+    <mat-icon>cloud_off</mat-icon>
+    <span class="cal-empty-title">Your calendar could not be loaded</span>
+    <span>{{ message }}</span>
+    <button class="btn btn-sm" type="button" (click)="load()"><mat-icon>refresh</mat-icon>Try again</button>
+  </div>
+} @else {
+  @if (calendar()?.scheduleError; as error) {
+    <div class="cal-banner"><mat-icon>info_outline</mat-icon><span>Shifts cannot be shown: {{ error }} Leave and public holidays are still shown.</span></div>
+  }
+
+  @if (view() === 'month') {
+    <div class="cal-layout">
+      <div class="cal-card cal-month">
+        <div class="cal-weekdays">
+          @for (weekday of weekdays; track weekday) {
+            <span>{{ weekday }}</span>
+          }
+        </div>
+        @for (week of weeks(); track $index) {
+          <div class="cal-week">
+            @for (cell of week; track cell.iso) {
+              <button
+                type="button"
+                class="cal-cell"
+                [class.outside]="!cell.inMonth"
+                [class.off]="cell.day?.shift && !cell.day!.shift!.isWorkingDay"
+                [class.holiday]="!!cell.day?.publicHoliday"
+                [class.today]="cell.iso === todayIso"
+                [class.selected]="isSelected(cell.iso)"
+                [attr.aria-label]="dayTooltip(cell.day, cell.iso)"
+                (click)="pick(cell.iso)"
+              >
+                <span class="cal-cell-top">
+                  <span class="cal-date">{{ cell.date.getDate() }}</span>
+                  <span class="cal-shift">{{ shiftLabel(cell.day) }}</span>
+                </span>
+                @if (cell.day?.publicHoliday) {
+                  <span class="cal-holiday">{{ cell.day!.publicHoliday }}</span>
+                }
+                @for (leave of cell.day?.leave ?? []; track leave.leaveRequestId) {
+                  <span
+                    class="cal-leave"
+                    [class]="'cal-leave ' + leaveClass(leave)"
+                    [class.half]="leave.portion < 1"
+                    [style.--leave]="color(leave)"
+                    [matTooltip]="leave.leaveType + ' – ' + statusLabels[leave.status] + (leave.portion < 1 ? ' (half day)' : '')"
+                    (click)="openRequest($event, leave)"
+                    >{{ leave.leaveType }}@if (leave.portion < 1) {<b> ½</b>}</span
+                  >
+                }
+              </button>
+            }
+          </div>
+        }
+      </div>
+
+      <aside class="cal-side">
+        <section class="cal-card">
+          <h3>Selected Days</h3>
+          @if (selectionRange(); as range) {
+            <p class="cal-selection">
+              <b>{{ date(range.from) }}</b>
+              @if (range.from !== range.to) {
+                – <b>{{ date(range.to) }}</b>
+              }
+              <span>({{ range.days }} calendar day{{ range.days === 1 ? '' : 's' }})</span>
+            </p>
+            @if (!range.complete) {
+              <p class="cal-hint">Click the last day, or request leave for this day.</p>
+            }
+            <div class="cal-side-actions">
+              <button class="btn btn-sm" type="button" (click)="clearSelection()">Clear</button>
+              <button class="btn btn-primary btn-sm" type="button" (click)="requestLeave()"><mat-icon>add</mat-icon>Request leave</button>
+            </div>
+          } @else {
+            <p class="cal-hint">Click a first and a last day on the calendar to request leave for them.</p>
+          }
+        </section>
+
+        <section class="cal-card">
+          <h3>My Balances</h3>
+          @for (balance of balances(); track balance.name) {
+            <div class="cal-balance">
+              <span>{{ balance.name }}</span>
+              <b>{{ units(balance.available, balance.unit) }}</b>
+            </div>
+            @if (balance.pending) {
+              <div class="cal-sub">{{ units(balance.pending, balance.unit) }} awaiting approval</div>
+            }
+          } @empty {
+            <p class="cal-hint">No leave types are linked to you yet.</p>
+          }
+        </section>
+
+        <section class="cal-card">
+          <h3>Upcoming Leave</h3>
+          @for (request of upcoming(); track request.id) {
+            <a class="cal-upcoming" [routerLink]="['/leave-management/my-leave', request.id]">
+              <span class="cal-upcoming-type">{{ request.leaveType }}</span>
+              <span class="cal-sub">
+                {{ date(request.startDate) }} – {{ date(request.endDate) }} · {{ units(request.totalUnits, request.balanceUnit) }} ·
+                {{ statusLabels[request.status] }}
+              </span>
+            </a>
+          } @empty {
+            <p class="cal-hint">No upcoming leave.</p>
+          }
+        </section>
+      </aside>
+    </div>
+  } @else {
+    <div class="cal-card cal-year">
+      <table>
+        <thead>
+          <tr>
+            <th class="month-col">Month</th>
+            @for (n of dayNumbers; track n) {
+              <th>{{ n }}</th>
+            }
+          </tr>
+        </thead>
+        <tbody>
+          @for (row of yearRows(); track row.month) {
+            <tr>
+              <th class="month-col"><button type="button" (click)="openMonth(row.month)">{{ row.name }}</button></th>
+              @for (cell of row.cells; track $index) {
+                @if (cell) {
+                  <td
+                    [class.off]="cell.day?.shift && !cell.day!.shift!.isWorkingDay"
+                    [class.holiday]="!!cell.day?.publicHoliday"
+                    [class.today]="cell.iso === todayIso"
+                    [matTooltip]="dayTooltip(cell.day, cell.iso)"
+                  >
+                    @if (cell.day?.leave?.length) {
+                      <i
+                        [class]="'yr-leave ' + leaveClass(cell.day!.leave[0])"
+                        [class.half]="cell.day!.leave[0].portion < 1"
+                        [style.--leave]="color(cell.day!.leave[0])"
+                      ></i>
+                    } @else {
+                      <span class="yr-weekday">{{ cell.weekday.charAt(0) }}</span>
+                    }
+                  </td>
+                } @else {
+                  <td class="none"></td>
+                }
+              }
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  }
+}

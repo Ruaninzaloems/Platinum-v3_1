@@ -1,0 +1,345 @@
+<a class="btn btn-sm ws-back" routerLink="/leave-management/approvals"><mat-icon>arrow_back</mat-icon>My Approvals</a>
+
+<app-error-popup [message]="actionError()" [title]="actionTitle()" (dismissed)="actionError.set(null)" />
+
+@if (notFound()) {
+  <div class="ws-card ws-empty">
+    <mat-icon>search_off</mat-icon>
+    <span>This transaction does not exist, or you may not see it.</span>
+  </div>
+} @else if (loadFailed()) {
+  <div class="ws-card ws-empty">
+    <mat-icon>cloud_off</mat-icon>
+    <span>The transaction could not be loaded.</span>
+    <button class="btn btn-sm" type="button" (click)="load()">Try again</button>
+  </div>
+} @else if (detail(); as d) {
+  <header class="ws-head">
+    <div>
+      <h1>
+        {{ d.summary.documentNumber }}
+        @if (!d.batch) {
+          <span class="ws-head-employee">· {{ d.summary.employee.name }} ({{ d.summary.employee.employeeId }})</span>
+        }
+        <span class="ws-pill" [class]="toneClass(d.summary.progress.tone)">{{ d.summary.progress.stage }}</span>
+      </h1>
+      <p>{{ typeLabels[d.summary.transactionType] }} · {{ d.summary.employee.name }}{{ d.summary.employee.empCode ? ' (' + d.summary.employee.empCode + ')' : '' }}{{ d.summary.division ?? d.summary.department ? ' · ' + (d.summary.division ?? d.summary.department) : '' }}</p>
+    </div>
+  </header>
+
+  @if (accessNote(); as note) {
+    <div class="ws-banner ws-banner-info" role="note"><mat-icon>visibility</mat-icon><span>{{ note }}</span></div>
+  }
+
+  @if (d.summary.uploadBatchId && d.summary.transactionType !== 'BulkUpload') {
+    <div class="ws-banner ws-banner-info" role="note">
+      <mat-icon>inventory_2</mat-icon>
+      <span
+        >Part of bulk upload batch
+        <a [routerLink]="['/leave-management/transactions', 'BulkUpload', d.summary.uploadBatchId]">BU-{{ d.summary.uploadBatchId }}</a>: it is
+        approved, declined or cancelled with the whole batch, not on its own.</span
+      >
+    </div>
+  }
+
+  <div class="ws-detail">
+    <div class="ws-detail-main">
+      <section class="ws-card">
+        <h2 class="ws-card-title"><mat-icon>description</mat-icon>Details</h2>
+        <dl class="ws-facts">
+          @if (d.batch; as b) {
+            <dt>Contents</dt>
+            <dd>{{ d.summary.leaveType }}</dd>
+            <dt>File</dt>
+            <dd>{{ b.fileName }}</dd>
+            <dt>Rows</dt>
+            <dd>{{ b.lineCount }} ({{ b.employeeCount }} employee{{ b.employeeCount === 1 ? '' : 's' }})</dd>
+            @if (b.uploadedBy) {
+              <dt>Uploaded by</dt>
+              <dd>{{ b.uploadedBy }}</dd>
+            }
+            @if (b.comment) {
+              <dt>Note</dt>
+              <dd>{{ b.comment }}</dd>
+            }
+          } @else {
+            <dt>Employee</dt>
+            <dd class="ws-employee">
+              <strong>{{ d.summary.employee.name }}</strong>
+              <span class="ws-sub">EmpID {{ d.summary.employee.employeeId }}{{ d.summary.employee.empCode ? ' · Code ' + d.summary.employee.empCode : '' }}</span>
+            </dd>
+            @if (d.summary.department || d.summary.division) {
+              <dt>Department</dt>
+              <dd>{{ d.summary.department }}{{ d.summary.department && d.summary.division ? ' · ' : '' }}{{ d.summary.division }}</dd>
+            }
+            <dt>Leave type</dt>
+            <dd><span class="ws-swatch" [style.background]="d.summary.leaveTypeColor ?? '#94a3b8'"></span>{{ d.summary.leaveType }}</dd>
+          }
+          <dt>Status</dt>
+          <dd>{{ statusLabels[d.summary.status] }}</dd>
+          @if (d.batch; as b) {
+            @if (b.decisionReason) {
+              <dt>Decline reason</dt>
+              <dd>{{ b.decisionReason }}</dd>
+            }
+            @if (b.cancellationReason) {
+              <dt>Cancellation reason</dt>
+              <dd>{{ b.cancellationReason }}</dd>
+            }
+          }
+          @if (d.request; as r) {
+            <dt>Period</dt>
+            <dd>{{ date(r.startDate) }}{{ r.firstDayIsHalfDay ? ' (half day)' : '' }} – {{ date(r.endDate) }}{{ r.lastDayIsHalfDay ? ' (half day)' : '' }}</dd>
+            <dt>Taken</dt>
+            <dd>{{ units(r.totalUnits, r.unit) }} ({{ r.leaveBaseType === 'WorkingDays' ? 'working days' : 'calendar days' }})</dd>
+            @if (r.reason) {
+              <dt>Reason for leave</dt>
+              <dd>{{ r.reason }}</dd>
+            }
+            @if (r.notes) {
+              <dt>Notes</dt>
+              <dd>{{ r.notes }}</dd>
+            }
+            @if (r.manualDocumentNumber) {
+              <dt>Manual document no.</dt>
+              <dd>{{ r.manualDocumentNumber }}</dd>
+            }
+            @if (r.decisionReason) {
+              <dt>Decline reason</dt>
+              <dd>{{ r.decisionReason }}</dd>
+            }
+            @if (r.cancellationReason) {
+              <dt>Cancellation reason</dt>
+              <dd>{{ r.cancellationReason }}</dd>
+            }
+          }
+          @if (d.schemeChange; as sc) {
+            <dt>From</dt>
+            <dd>{{ sc.fromAssignmentType === 'NotEntitled' ? 'Not Entitled' : (sc.fromScheme ?? '—') }}</dd>
+            <dt>To</dt>
+            <dd>{{ sc.toAssignmentType === 'NotEntitled' ? 'Not Entitled' : (sc.toScheme ?? '—') }}</dd>
+            <dt>Effective</dt>
+            <dd>{{ date(sc.effectiveDate) }} (the current assignment ends the day before)</dd>
+            @if (sc.reason) {
+              <dt>Reason</dt>
+              <dd>{{ sc.reason }}</dd>
+            }
+            @if (sc.decisionReason) {
+              <dt>Decline reason</dt>
+              <dd>{{ sc.decisionReason }}</dd>
+            }
+            @if (sc.cancellationReason) {
+              <dt>Cancellation reason</dt>
+              <dd>{{ sc.cancellationReason }}</dd>
+            }
+          }
+          @if (d.adjustment; as a) {
+            <dt>Adjustment</dt>
+            <dd>{{ adjustmentLabels[a.adjustmentType] }}</dd>
+            <dt>Balance (priority)</dt>
+            <dd>{{ a.rule }}</dd>
+            <dt>Amount</dt>
+            <dd>{{ units(a.units, a.unit) }}</dd>
+            <dt>Effective</dt>
+            <dd>{{ date(a.effectiveDate) }}</dd>
+            @if (a.reason) {
+              <dt>Reason</dt>
+              <dd>{{ a.reason }}</dd>
+            }
+            @if (a.manualDocumentNumber) {
+              <dt>Manual document no.</dt>
+              <dd>{{ a.manualDocumentNumber }}</dd>
+            }
+            @if (a.decisionReason) {
+              <dt>Decline reason</dt>
+              <dd>{{ a.decisionReason }}</dd>
+            }
+            @if (a.cancellationReason) {
+              <dt>Cancellation reason</dt>
+              <dd>{{ a.cancellationReason }}</dd>
+            }
+          }
+        </dl>
+
+        @if (d.schemeChange?.impact; as impact) {
+          <table class="ws-table ws-table-compact">
+            <thead>
+              <tr><th>Leave Type</th><th>Change</th><th>Balance</th><th>What happens</th></tr>
+            </thead>
+            <tbody>
+              @for (type of impact.types; track type.leaveTypeId) {
+                <tr [class.ws-muted]="type.group === 'Continuing'">
+                  <td>{{ type.leaveType }}</td>
+                  <td>{{ type.group === 'Ending' ? 'Ends' : type.group === 'New' ? 'New' : 'Carries on' }}</td>
+                  <td>
+                    @for (balance of type.balances; track balance.leaveTypeRuleId) {
+                      <div>{{ units(balance.balance, type.balanceUnit) }}</div>
+                    } @empty {
+                      —
+                    }
+                  </td>
+                  <td>
+                    @if (type.group === 'Ending') {
+                      {{ type.action ?? '—' }}{{ type.action === 'Transfer' && type.targetLeaveType ? ' to ' + type.targetLeaveType : '' }}
+                    } @else if (type.group === 'New') {
+                      Starts on the effective date
+                    } @else {
+                      Unchanged
+                    }
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+          @if (impact.estimated) {
+            <p class="ws-sub">Balances are estimated as at the day before the effective date; the amounts posted are the ones on the effective date.</p>
+          }
+        }
+
+        @if (d.request?.days?.length) {
+          <details class="ws-days">
+            <summary>Day breakdown ({{ d.request!.days.length }} days)</summary>
+            <table class="ws-table ws-table-compact">
+              <thead>
+                <tr><th>Date</th><th>Taken</th><th>Shift</th><th>Note</th></tr>
+              </thead>
+              <tbody>
+                @for (day of d.request!.days; track day.date) {
+                  <tr [class.ws-muted]="!day.isActive">
+                    <td>{{ date(day.date) }}</td>
+                    <td>{{ units(day.chargedUnits, d.request!.unit) }}</td>
+                    <td>{{ day.shift ?? '—' }}</td>
+                    <td>{{ day.publicHoliday ?? (day.exclusion === 'OffDay' ? 'Off day' : '') }}</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </details>
+        }
+      </section>
+
+      @if (d.batch; as b) {
+        <section class="ws-card">
+          <h2 class="ws-card-title"><mat-icon>table_rows</mat-icon>Transactions in this batch ({{ b.lines.length }})</h2>
+          <table class="ws-table ws-table-compact">
+            <thead>
+              <tr><th>Document</th><th>Employee</th><th>Leave type</th><th>Date(s)</th><th>Amount</th><th>Status</th></tr>
+            </thead>
+            <tbody>
+              @for (line of b.lines; track line.documentNumber) {
+                <tr>
+                  <td><a [routerLink]="['/leave-management/transactions', line.transactionType, line.id]">{{ line.documentNumber }}</a></td>
+                  <td>{{ line.employee.name }}<span class="ws-sub"> {{ line.employee.empCode ?? line.employee.employeeId }}</span></td>
+                  <td>{{ line.description }}</td>
+                  <td>{{ line.startDate ? (line.startDate === line.endDate ? date(line.startDate) : date(line.startDate) + ' – ' + date(line.endDate)) : date(line.effectiveDate) }}</td>
+                  <td>{{ units(line.units, line.unit) }}</td>
+                  <td>{{ statusLabels[line.status] }}</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </section>
+      }
+
+      <!-- A batch's line table can run to hundreds of rows, so its history goes in the side column instead, near the top. -->
+      @if (!d.batch) {
+        <ng-container *ngTemplateOutlet="workflowHistory" />
+      }
+    </div>
+
+    <ng-template #workflowHistory>
+      <section class="ws-card">
+        <h2 class="ws-card-title"><mat-icon>timeline</mat-icon>Workflow history</h2>
+        <app-approval-timeline [rounds]="d.rounds" />
+      </section>
+    </ng-template>
+
+    <aside class="ws-detail-side">
+      @if (hasActions()) {
+        <section class="ws-card ws-actions">
+          <h2 class="ws-card-title"><mat-icon>gavel</mat-icon>Your decision</h2>
+          @if (d.actions.notice) {
+            <p class="ws-sub ws-warn">{{ d.actions.notice }}</p>
+          }
+          @if (d.actions.actingThrough) {
+            <p class="ws-sub">You act through {{ d.actions.actingThrough }}.</p>
+          }
+          <label class="ws-label" for="decisionComment">Comment / reason</label>
+          <textarea id="decisionComment" class="form-control" rows="3" maxlength="500" [ngModel]="comment()" (ngModelChange)="comment.set($event)"
+            [disabled]="!d.actions.processingEnabled || busy()"
+            placeholder="Optional when approving; required to decline or cancel"></textarea>
+          <div class="ws-action-row">
+            @if (d.actions.canApprove) {
+              <button class="btn btn-primary" type="button" [disabled]="!d.actions.processingEnabled || busy()" (click)="act('approve')"><mat-icon>check</mat-icon>Approve</button>
+            }
+            @if (d.actions.canDecline) {
+              <button class="btn ws-btn-danger" type="button" [disabled]="!d.actions.processingEnabled || busy()" (click)="act('decline')"><mat-icon>close</mat-icon>Decline</button>
+            }
+          </div>
+          @if (operationId(); as id) {
+            <!-- Only shows after a moment, so it appears for large bulk upload batches, not for a single request. -->
+            <app-operation-progress [operationId]="id" title="Processing your decision" />
+          }
+          @if (d.actions.canOverride) {
+            <div class="ws-override">
+              <div class="ws-override-title"><mat-icon>admin_panel_settings</mat-icon>Master Approver override</div>
+              <p class="ws-sub">Finalises the transaction now. Completed levels stay; every remaining level is marked as skipped by the override.</p>
+              <div class="ws-action-row">
+                <button class="btn" type="button" [disabled]="!d.actions.processingEnabled || busy()" (click)="act('override/approve')">Override: approve</button>
+                <button class="btn ws-btn-danger" type="button" [disabled]="!d.actions.processingEnabled || busy()" (click)="act('override/decline')">Override: decline</button>
+              </div>
+            </div>
+          }
+          @if (d.actions.canCancel) {
+            <button class="btn btn-sm ws-cancel" type="button" [disabled]="!d.actions.processingEnabled || busy()" (click)="act('cancel')">Cancel this transaction</button>
+          }
+          @if (d.actions.canCancelApproved) {
+            <p class="ws-sub">This leave is approved and has not started. As its final approver{{ d.access.masterApprover ? ' or the Leave Master Approver' : '' }} you may cancel it: the days are freed and the balance is restored.</p>
+            <button class="btn ws-btn-danger" type="button" [disabled]="busy()" (click)="cancelApproved()"><mat-icon>event_busy</mat-icon>Cancel approved leave</button>
+          }
+        </section>
+      }
+
+      @if (d.balances) {
+        <section class="ws-card">
+          <h2 class="ws-card-title"><mat-icon>account_balance_wallet</mat-icon>Balance</h2>
+          @if (d.balances.length === 0) {
+            <p class="ws-muted">The employee holds no balance for this leave type.</p>
+          }
+          <ul class="ws-balances">
+            @for (b of d.balances; track b.leaveTypeId) {
+              <li>
+                <span class="ws-balance-name">{{ b.leaveType }}</span>
+                <span class="ws-balance-value">{{ units(b.available, b.unit) }}</span>
+                <span class="ws-balance-sub">available · {{ units(b.balance, b.unit) }} balance · {{ units(b.pending, b.unit) }} pending</span>
+              </li>
+            }
+          </ul>
+        </section>
+      }
+
+      @if (d.documents) {
+        <section class="ws-card">
+          <h2 class="ws-card-title"><mat-icon>attach_file</mat-icon>Documents</h2>
+          @if (d.documents.length === 0) {
+            <p class="ws-muted">No supporting documents.</p>
+          }
+          <ul class="ws-docs">
+            @for (doc of d.documents; track doc.id) {
+              <li>
+                <a [href]="documentUrl(doc.id)" target="_blank" rel="noopener"><mat-icon>description</mat-icon>{{ doc.fileName }}</a>
+                <span class="ws-sub">{{ doc.description ?? '' }}{{ doc.uploadedBy ? ' · ' + doc.uploadedBy : '' }} · {{ doc.uploadedDate | date: 'dd/MM/yyyy' }}</span>
+              </li>
+            }
+          </ul>
+        </section>
+      }
+
+      @if (d.batch) {
+        <ng-container *ngTemplateOutlet="workflowHistory" />
+      }
+    </aside>
+  </div>
+} @else {
+  <div class="ws-card ws-empty"><mat-spinner diameter="28" aria-label="Loading the transaction" /></div>
+}

@@ -1,0 +1,203 @@
+<div class="toolbar">
+  <div class="view-switch" role="tablist" aria-label="Permissions view">
+    <button type="button" role="tab" class="btn btn-sm" [class.active]="view() === 'roles'" [attr.aria-selected]="view() === 'roles'" (click)="showView('roles')">
+      <mat-icon>badge</mat-icon>Roles
+    </button>
+    <button type="button" role="tab" class="btn btn-sm" [class.active]="view() === 'history'" [attr.aria-selected]="view() === 'history'" (click)="showView('history')">
+      <mat-icon>history</mat-icon>History
+    </button>
+  </div>
+  @if (view() === 'roles') {
+    <div class="toolbar-search">
+      <input
+        id="leavePermissionSearch"
+        type="search"
+        placeholder="Search roles…"
+        aria-label="Search roles"
+        [value]="search()"
+        (input)="onSearch($event)"
+      />
+    </div>
+    <select id="leavePermissionFilter" class="form-control filter" aria-label="Show roles" (change)="onFilter($event)">
+      <option value="all" [selected]="filter() === 'all'">All roles</option>
+      <option value="granted" [selected]="filter() === 'granted'">Roles with Leave permissions</option>
+      <option value="changed" [selected]="filter() === 'changed'">Changed roles</option>
+    </select>
+    <label class="inline-check">
+      <input type="checkbox" [checked]="showDisabled()" (change)="onShowDisabled($event)" />
+      Show disabled roles
+    </label>
+  }
+  <span class="spacer"></span>
+  @if (view() === 'roles' && matrix()) {
+    @if (changedRoles().length > 0) {
+      <span class="pending-note">{{ changedRoles().length }} role{{ changedRoles().length === 1 ? '' : 's' }} changed</span>
+    }
+    <button class="btn" type="button" (click)="discard()" [disabled]="changedRoles().length === 0 || saving()">Discard</button>
+    <button class="btn btn-primary" type="button" (click)="save()" [disabled]="changedRoles().length === 0 || saving()">
+      <mat-icon>save</mat-icon>{{ saving() ? 'Saving…' : 'Save' }}
+    </button>
+  }
+</div>
+
+<p class="page-note">
+  Tick which EMS roles hold each Platinum Leave permission. Only Platinum Leave permissions change here; roles, the
+  users in them and every other module's permissions are maintained in EMS. Changes apply to signed-in users within a
+  minute.
+</p>
+
+<app-error-popup [message]="saveError()" [canReload]="conflict()" (reload)="load()" (dismissed)="saveError.set(null)" />
+
+@if (loading()) {
+  <div class="form-card loading">
+    <mat-spinner diameter="32" aria-label="Loading Leave permissions" />
+  </div>
+} @else if (loadFailed()) {
+  <div class="form-card">
+    <div class="empty-state">
+      <mat-icon>cloud_off</mat-icon>
+      <span class="empty-title">The Leave permissions could not be loaded</span>
+      <span class="empty-desc">Check that the Platinum Leave API is running, then try again.</span>
+      <button class="btn" type="button" (click)="load()"><mat-icon>refresh</mat-icon>Try again</button>
+    </div>
+  </div>
+} @else if (view() === 'history') {
+  @if (historyFailed()) {
+    <div class="form-card">
+      <div class="empty-state">
+        <mat-icon>cloud_off</mat-icon>
+        <span class="empty-title">The history could not be loaded</span>
+      </div>
+    </div>
+  } @else if (history() === null) {
+    <div class="form-card loading"><mat-spinner diameter="32" aria-label="Loading history" /></div>
+  } @else if (history()!.length === 0) {
+    <div class="form-card">
+      <div class="empty-state">
+        <mat-icon>history</mat-icon>
+        <span class="empty-title">No changes made in Platinum Leave yet</span>
+        <span class="empty-desc">Changes made on the EMS role screen are recorded in EMS, not here.</span>
+      </div>
+    </div>
+  } @else {
+    <div class="data-grid">
+      <table>
+        <thead>
+          <tr>
+            <th>Date</th>
+            <th>Role</th>
+            <th>Permission</th>
+            <th>Change</th>
+            <th>Changed By</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (change of history(); track change.id) {
+            <tr>
+              <td>{{ change.changedDate | date: 'dd/MM/yyyy HH:mm' }}</td>
+              <td><span class="cell-strong">{{ change.roleDescription }}</span></td>
+              <td>{{ permissionName(change.permissionId) }}</td>
+              <td>
+                <span class="status-badge" [class.status-approved]="change.changeType === 'Granted'" [class.status-cancelled]="change.changeType === 'Revoked'">{{ change.changeType }}</span>
+              </td>
+              <td>{{ change.changedByName ?? 'User ' + change.changedBy }}</td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  }
+} @else if (filtered().length === 0) {
+  <div class="form-card">
+    <div class="empty-state">
+      <mat-icon>search_off</mat-icon>
+      <span class="empty-title">No roles match the search and filters</span>
+    </div>
+  </div>
+} @else {
+  <div class="data-grid matrix">
+    <table>
+      <thead>
+        <tr>
+          <th class="role-col">Role</th>
+          @for (permission of permissions(); track permission.id) {
+            <th class="perm-col" [title]="permission.name + (permission.description ? ' — ' + permission.description : '') + (permission.enabled ? '' : ' (disabled in EMS)')">
+              <span class="perm-label" [class.muted]="!permission.enabled">{{ label(permission) }}</span>
+              <span class="perm-id">{{ permission.id }}</span>
+            </th>
+          }
+        </tr>
+      </thead>
+      <tbody>
+        @for (role of filtered(); track role.roleId) {
+          <tr [class.disabled-role]="!role.enabled">
+            <td class="role-col">
+              <div class="role-cell">
+                <button type="button" class="row-toggle" [title]="'Tick or clear every Leave permission of ' + role.description" (click)="toggleRow(role)" [disabled]="saving() || !role.enabled">
+                  <mat-icon>done_all</mat-icon>
+                </button>
+                <div>
+                  <span class="cell-strong">{{ role.description }}</span>
+                  @if (!role.enabled) {
+                    <span class="status-badge status-draft">Disabled</span>
+                  }
+                  <div class="cell-sub">
+                    <button type="button" class="link-btn" (click)="toggleMembers(role)" [attr.aria-expanded]="expandedRole() === role.roleId">
+                      {{ role.userCount }} user{{ role.userCount === 1 ? '' : 's' }}
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </td>
+            @for (permission of permissions(); track permission.id) {
+              <td class="perm-col" [class.changed]="isChanged(role, permission)">
+                <input
+                  type="checkbox"
+                  [checked]="isGranted(role, permission)"
+                  [disabled]="saving() || !canToggle(role, permission)"
+                  [attr.aria-label]="label(permission) + ' for ' + role.description"
+                  (change)="toggle(role, permission)"
+                />
+              </td>
+            }
+          </tr>
+          @if (expandedRole() === role.roleId) {
+            <tr class="members-row">
+              <td [attr.colspan]="permissions().length + 1">
+                @if (membersFailed()) {
+                  <span class="cell-sub">The users could not be loaded.</span>
+                } @else if (members() === null) {
+                  <mat-spinner diameter="18" aria-label="Loading users" />
+                } @else if (members()!.length === 0) {
+                  <span class="cell-sub">No users hold this role.</span>
+                } @else {
+                  <ul class="members">
+                    @for (member of members(); track member.userId) {
+                      <li>
+                        <span class="cell-strong">{{ member.displayName || member.userName }}</span>
+                        <span class="cell-sub">{{ member.userName }}</span>
+                        @if (member.delegationStart || member.delegationExpiry) {
+                          <span class="status-badge status-pending">
+                            Delegated {{ member.delegationStart | date: 'dd/MM/yyyy' }} – {{ member.delegationExpiry | date: 'dd/MM/yyyy' }}
+                          </span>
+                        }
+                      </li>
+                    }
+                  </ul>
+                }
+              </td>
+            </tr>
+          }
+        }
+      </tbody>
+      <tfoot>
+        <tr>
+          <td class="role-col cell-sub">Roles holding each permission</td>
+          @for (permission of permissions(); track permission.id) {
+            <td class="perm-col num">{{ holders().get(permission.id) ?? 0 }}</td>
+          }
+        </tr>
+      </tfoot>
+    </table>
+  </div>
+}

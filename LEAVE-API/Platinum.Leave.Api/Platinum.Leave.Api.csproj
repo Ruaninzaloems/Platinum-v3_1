@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <PropertyGroup>
+    <UserSecretsId>7e298d5c-fc9a-44b4-acd0-00c36fbaa368</UserSecretsId>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.OpenApi" />
+    <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Platinum.Leave.Infrastructure\Platinum.Leave.Infrastructure.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Platinum.Leave.UnitTests" />
+  </ItemGroup>
+
+  <!-- PublishClientApp target removed: in the monorepo the shell serves the Angular SPA, not this API. -->
+
+</Project>

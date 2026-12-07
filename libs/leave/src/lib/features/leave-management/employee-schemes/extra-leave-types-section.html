@@ -1,0 +1,201 @@
+<section class="form-section">
+  <div class="section-head">
+    <h3 class="form-section-title"><mat-icon>playlist_add</mat-icon>Additional Leave Types</h3>
+    <span class="spacer"></span>
+    @if (canChange()) {
+      <button class="btn" type="button" (click)="startCreate()">
+        <mat-icon>add</mat-icon>Add Leave Type
+      </button>
+    }
+  </div>
+  <p class="form-hint">
+    Leave Types granted to this employee outside the scheme. They need a scheme assignment for their
+    whole period; dates the scheme already provides are kept as Superseded.
+  </p>
+
+  @if (detail().extras.length) {
+    <div class="data-grid">
+      <table>
+        <thead>
+          <tr>
+            <th>Leave Type</th>
+            <th>Period</th>
+            <th>Status</th>
+            <th>Last Changed</th>
+            <th class="actions-col">Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (row of detail().extras; track row.id) {
+            <tr [class.inactive]="row.status !== 'Active'">
+              <td>
+                <span class="cell-strong">{{ row.leaveType }}</span>
+                <div class="cell-sub">{{ row.reason }}</div>
+              </td>
+              <td class="nowrap">
+                {{ period(row.startDate, row.endDate) }}
+                @if (row.splitFromId) {
+                  <div class="cell-sub">Split from row {{ row.splitFromId }}</div>
+                }
+              </td>
+              <td>
+                <span class="status-badge" [class]="statusClass(row)">{{ statusLabel(row) }}</span>
+              </td>
+              <td class="nowrap">
+                {{ row.modifiedDate ?? row.createdDate | date: 'dd/MM/yyyy HH:mm' }}
+                <div class="cell-sub">
+                  {{
+                    row.modifiedBy
+                      ? (row.modifiedByName ?? 'User ' + row.modifiedBy)
+                      : (row.createdByName ?? 'User ' + row.createdBy)
+                  }}
+                </div>
+              </td>
+              <td class="actions-col">
+                @if (row.status !== 'Cancelled' && canChange()) {
+                  <span class="action-bar">
+                    @if (row.status === 'Active') {
+                      <button
+                        class="action-btn primary"
+                        type="button"
+                        title="Correct"
+                        [attr.aria-label]="'Correct ' + describe(row)"
+                        (click)="startCorrect(row)"
+                      >
+                        <mat-icon>edit</mat-icon>
+                      </button>
+                    }
+                    <button
+                      class="action-btn danger"
+                      type="button"
+                      title="Cancel"
+                      [attr.aria-label]="'Cancel ' + describe(row)"
+                      (click)="cancelExtra(row)"
+                    >
+                      <mat-icon>block</mat-icon>
+                    </button>
+                  </span>
+                }
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  } @else {
+    <p class="form-hint">No additional Leave Types.</p>
+  }
+
+  @if (editing(); as current) {
+    <form class="extra-form" [formGroup]="form" (ngSubmit)="submit()" novalidate>
+      <h3 class="form-section-title">
+        <mat-icon>{{ current.row ? 'edit' : 'add_circle' }}</mat-icon>
+        {{ current.row ? 'Correct additional Leave Type' : 'Add additional Leave Type' }}
+      </h3>
+      <fieldset [disabled]="saving()">
+        <div class="form-grid">
+          <div class="form-group">
+            <label for="extraLeaveTypeId">Leave Type <span class="required">*</span></label>
+            <select
+              id="extraLeaveTypeId"
+              class="form-control"
+              [class.error]="errorFor('leaveTypeId')"
+              formControlName="leaveTypeId"
+            >
+              <option [ngValue]="null" disabled>Select…</option>
+              @for (option of options(); track option.id) {
+                <option [ngValue]="option.id">{{ option.description }}</option>
+              }
+            </select>
+            @if (errorFor('leaveTypeId'); as error) {
+              <span class="form-error">{{ error }}</span>
+            } @else if (current.row) {
+              <span class="form-hint"
+                >The Leave Type cannot be corrected; cancel and add a new one.</span
+              >
+            }
+          </div>
+          <div class="form-group">
+            <label for="extraStartDate">Start Date <span class="required">*</span></label>
+            <div class="date-field">
+              <input
+                id="extraStartDate"
+                class="form-control"
+                [class.error]="errorFor('startDate')"
+                formControlName="startDate"
+                [matDatepicker]="extraStart"
+                placeholder="dd/mm/yyyy"
+                autocomplete="off"
+              />
+              <mat-datepicker-toggle [for]="extraStart" />
+              <mat-datepicker #extraStart />
+            </div>
+            @if (errorFor('startDate'); as error) {
+              <span class="form-error">{{ error }}</span>
+            }
+          </div>
+          <div class="form-group">
+            <label for="extraEndDate">End Date</label>
+            <div class="date-field">
+              <input
+                id="extraEndDate"
+                class="form-control"
+                [class.error]="errorFor('endDate')"
+                formControlName="endDate"
+                [matDatepicker]="extraEnd"
+                placeholder="Open-ended"
+                autocomplete="off"
+              />
+              <mat-datepicker-toggle [for]="extraEnd" />
+              <mat-datepicker #extraEnd />
+            </div>
+            @if (errorFor('endDate'); as error) {
+              <span class="form-error">{{ error }}</span>
+            }
+          </div>
+          <div class="form-group span-all">
+            <label for="extraReason">Reason <span class="required">*</span></label>
+            <textarea
+              id="extraReason"
+              class="form-control"
+              [class.error]="errorFor('reason')"
+              formControlName="reason"
+              maxlength="500"
+              rows="2"
+            ></textarea>
+            @if (errorFor('reason'); as error) {
+              <span class="form-error">{{ error }}</span>
+            }
+          </div>
+          @if (current.row) {
+            <div class="form-group span-all">
+              <label for="extraChangeReason"
+                >Reason for the correction <span class="required">*</span></label
+              >
+              <textarea
+                id="extraChangeReason"
+                class="form-control"
+                [class.error]="errorFor('changeReason')"
+                formControlName="changeReason"
+                maxlength="500"
+                rows="2"
+              ></textarea>
+              @if (errorFor('changeReason'); as error) {
+                <span class="form-error">{{ error }}</span>
+              }
+            </div>
+          }
+        </div>
+        <div class="form-actions">
+          <span class="spacer"></span>
+          <button class="btn" type="button" (click)="close()" [disabled]="saving()">Cancel</button>
+          <button class="btn btn-primary" type="submit" [disabled]="saving()">
+            <mat-icon>save</mat-icon>{{ saving() ? 'Saving…' : 'Submit' }}
+          </button>
+        </div>
+      </fieldset>
+    </form>
+  }
+
+  <app-error-popup [message]="bannerError()" [canReload]="conflict()" (reload)="reload()" (dismissed)="bannerError.set(null)" />
+</section>

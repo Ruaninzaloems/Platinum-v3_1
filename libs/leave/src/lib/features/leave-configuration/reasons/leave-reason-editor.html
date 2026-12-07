@@ -1,0 +1,171 @@
+<a class="back-link" routerLink="/configuration/leave/reasons"
+  ><mat-icon>arrow_back</mat-icon>Reasons for Leave</a
+>
+<app-error-popup
+  [message]="bannerError()"
+  [canReload]="conflict()"
+  (reload)="load()"
+  (dismissed)="bannerError.set(null)"
+/>
+
+@if (loading()) {
+  <div class="form-card loading">
+    <mat-spinner diameter="32" aria-label="Loading reason for leave" />
+  </div>
+} @else if (loadFailed()) {
+  <div class="form-card">
+    <div class="empty-state">
+      <mat-icon>cloud_off</mat-icon>
+      <span class="empty-title">The reason for leave could not be loaded</span>
+      <span class="empty-desc">It may not exist, or the Platinum Leave API is not running.</span>
+      <button class="btn" type="button" (click)="load()">
+        <mat-icon>refresh</mat-icon>Try again
+      </button>
+    </div>
+  </div>
+} @else {
+  <form class="form-card" [formGroup]="form" (ngSubmit)="submit()" novalidate>
+    <div class="editor-header">
+      <div class="editor-title">
+        <h2>{{ reason()?.description || 'New Reason for Leave' }}</h2>
+        @if (reason(); as saved) {
+          <span class="editor-sub">ID {{ saved.id }} · {{ saved.leaveType }}</span>
+        } @else {
+          <span class="editor-sub">Choose the leave type and describe the reason.</span>
+        }
+      </div>
+      <span class="spacer"></span>
+      @if (reason(); as saved) {
+        <span class="status-badge" [class]="saved.enabled ? 'status-active' : 'status-draft'">{{
+          saved.enabled ? 'Enabled' : 'Disabled'
+        }}</span>
+      }
+      @if (mode() === 'edit') {
+        <span class="status-badge status-pending">Editing</span>
+      } @else if (mode() === 'view') {
+        <span class="status-badge status-locked">Read-only</span>
+      }
+    </div>
+
+    <fieldset [disabled]="saving()">
+      <section class="form-section">
+        <h3 class="form-section-title"><mat-icon>format_list_bulleted</mat-icon>Reason Details</h3>
+        <div class="form-grid">
+          <div class="form-group">
+            <label for="leaveTypeId">Leave Type <span class="required">*</span></label>
+            @if (reason(); as saved) {
+              <div id="leaveTypeId" class="read-only-value">{{ saved.leaveType }}</div>
+              <span class="form-hint">
+                Fixed after creation.
+                @if (saved.leaveTypeEnded) {
+                  This leave type has ended.
+                }
+              </span>
+            } @else {
+              <select
+                id="leaveTypeId"
+                class="form-control"
+                [class.error]="errorFor('leaveTypeId')"
+                formControlName="leaveTypeId"
+              >
+                <option [ngValue]="null" disabled>Select…</option>
+                @for (type of selectableTypes(); track type.id) {
+                  <option [ngValue]="type.id">{{ type.description }}</option>
+                }
+              </select>
+              @if (errorFor('leaveTypeId'); as error) {
+                <span class="form-error">{{ error }}</span>
+              } @else {
+                <span class="form-hint"
+                  >Only leave types that have not ended. It cannot be changed later.</span
+                >
+              }
+            }
+          </div>
+          <div class="form-group">
+            <label for="description">Description <span class="required">*</span></label>
+            <input
+              id="description"
+              class="form-control"
+              [class.error]="errorFor('description')"
+              formControlName="description"
+              maxlength="200"
+              autocomplete="off"
+            />
+            @if (errorFor('description'); as error) {
+              <span class="form-error">{{ error }}</span>
+            } @else {
+              <span class="form-hint"
+                >Must be unique within the leave type, including disabled reasons.</span
+              >
+            }
+          </div>
+        </div>
+        <div class="option-group checkbox-row">
+          <mat-checkbox formControlName="enabled" color="primary">Enabled</mat-checkbox>
+          <span class="form-hint"
+            >Only enabled reasons are offered on leave requests. Reasons are disabled, never
+            deleted.</span
+          >
+        </div>
+      </section>
+
+      @if (editing()) {
+        <div class="form-grid cols-3 effective-row">
+          <div class="form-group">
+            <label for="effectiveDate">Effective Date</label>
+            <div id="effectiveDate" class="read-only-value">{{ formatDate(today()) }}</div>
+            <span class="form-hint">Recorded in the reason history; always today.</span>
+          </div>
+        </div>
+      }
+
+      <div class="form-actions">
+        @if (reason(); as saved) {
+          @if (saved.modifiedDate) {
+            <span class="audit-meta"
+              >Last updated{{ byUser(saved.modifiedByName, saved.modifiedBy) }} on
+              {{ saved.modifiedDate | date: 'dd/MM/yyyy HH:mm' }}</span
+            >
+          } @else {
+            <span class="audit-meta"
+              >Created{{ byUser(saved.createdByName, saved.createdBy) }} on
+              {{ saved.createdDate | date: 'dd/MM/yyyy HH:mm' }}</span
+            >
+          }
+        }
+        <span class="spacer"></span>
+        @if (reason()) {
+          <button
+            class="btn"
+            type="button"
+            (click)="toggleHistory()"
+            [attr.aria-expanded]="history().open"
+          >
+            <mat-icon>history</mat-icon>History
+          </button>
+        }
+        @if (editing()) {
+          <button class="btn" type="button" (click)="cancel()" [disabled]="saving()">Cancel</button>
+          <button class="btn btn-primary" type="submit" [disabled]="saving()">
+            <mat-icon>save</mat-icon>{{ saving() ? 'Saving…' : 'Submit' }}
+          </button>
+        } @else if (reason()) {
+          <button class="btn btn-primary" type="button" (click)="edit()">
+            <mat-icon>edit</mat-icon>Edit
+          </button>
+        }
+      </div>
+    </fieldset>
+
+    @if (history().open) {
+      <app-history-panel
+        title="Reason for Leave History"
+        [entries]="history().entries"
+        [loading]="history().loading"
+        [failed]="history().failed"
+        (closed)="toggleHistory()"
+      />
+    }
+  </form>
+}

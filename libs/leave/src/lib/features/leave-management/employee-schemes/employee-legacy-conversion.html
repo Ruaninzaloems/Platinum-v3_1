@@ -1,0 +1,156 @@
+<a class="back-link" routerLink="/leave-management/employee-schemes"
+  ><mat-icon>arrow_back</mat-icon>Employee Leave Schemes</a
+>
+
+<div class="form-card">
+  <div class="editor-header">
+    <div class="editor-title">
+      <h2>Convert Employees from Legacy Leave</h2>
+      <span class="editor-sub">Link employees to the Leave Schemes converted from their legacy EMS scheme</span>
+    </div>
+  </div>
+
+  <ul class="form-hint rules">
+    <li>
+      Each employee gets the Platinum Leave scheme converted from their legacy scheme, from the later of the Leave
+      Start Date{{ preview()?.v2StartDate ? ' (' + date(preview()!.v2StartDate) + ')' : '' }} and their joining date.
+      Fixed-term employees' assignments end with their employment.
+    </li>
+    <li>
+      Employees with no legacy scheme whose Condition of Service has no Leave Scheme at all (for example Councillors)
+      are recorded as <strong>Not Entitled</strong>.
+    </li>
+    <li>
+      Only employees still employed and without an assignment are included. Every employee is checked with the same
+      rules as the employee page. It can be run again later, for example for new employees.
+    </li>
+  </ul>
+
+  @if (loadError(); as message) {
+    <div class="form-banner-error" role="alert">
+      {{ message }} <button class="btn btn-sm" type="button" [disabled]="busy()" (click)="check()">Try again</button>
+    </div>
+  }
+  <app-error-popup [message]="error()" [title]="errorTitle()" (dismissed)="error.set(null)" />
+
+  @if (converted() !== null) {
+    <div class="notice-success" role="status">
+      <mat-icon>check_circle</mat-icon>
+      <span
+        >{{ plural(converted()!, 'employee') }} converted.
+        <a routerLink="/leave-management/employee-schemes">Back to Employee Leave Schemes</a></span
+      >
+    </div>
+  }
+
+  @if (busy() === 'check' && !preview()) {
+    <p class="form-hint">Checking employees…</p>
+  }
+
+  @if (preview(); as result) {
+    <section class="form-section">
+      <div class="summary">
+        <button class="status-badge status-active" type="button" [class.selected]="filter() === 'scheme'" (click)="setFilter('scheme')">
+          {{ result.readySchemes }} scheme assignments
+        </button>
+        <button class="status-badge status-draft" type="button" [class.selected]="filter() === 'notEntitled'" (click)="setFilter('notEntitled')">
+          {{ result.readyNotEntitled }} Not Entitled
+        </button>
+        <button class="status-badge status-rejected" type="button" [class.selected]="filter() === 'notConverted'" (click)="setFilter('notConverted')">
+          {{ result.notConverted }} not converted
+        </button>
+        @if (filter() !== 'all') {
+          <button class="btn btn-sm" type="button" (click)="setFilter('all')">Show all</button>
+        }
+        <span class="form-hint">
+          Left out: {{ plural(result.alreadyAssigned, 'employee') }} already assigned, {{ result.left }} who left
+        </span>
+        <span class="spacer"></span>
+        <button
+          class="btn btn-sm"
+          type="button"
+          [disabled]="busy() || result.rows.length === 0"
+          [title]="filter() === 'all' ? 'Export every employee checked' : 'Export the employees shown by this filter'"
+          (click)="exportExcel()"
+        >
+          <mat-icon>download</mat-icon>{{ busy() === 'export' ? 'Exporting…' : 'Export to Excel' }}
+        </button>
+      </div>
+
+      @if (bySchemes().length) {
+        <p class="form-hint per-scheme">
+          @for (item of bySchemes(); track item.scheme; let last = $last) {
+            {{ item.scheme }}: <strong>{{ item.count }}</strong>{{ last ? '' : ' · ' }}
+          }
+        </p>
+      }
+
+      @if (result.rows.length === 0) {
+        <p class="form-hint">Every employee still employed already has an assignment. Nothing to convert.</p>
+      } @else {
+        <div class="toolbar-search legacy-search">
+          <input
+            type="search"
+            placeholder="Search by name or employee number…"
+            aria-label="Search employees"
+            [value]="search()"
+            (input)="onSearch($event)"
+          />
+        </div>
+        <div class="data-grid">
+          <table>
+            <thead>
+              <tr>
+                <th>Employee</th>
+                <th>Condition of Service</th>
+                <th>Legacy Scheme</th>
+                <th>Converts to</th>
+                <th>Period</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (row of rows(); track row.employeeId) {
+                <tr>
+                  <td>
+                    {{ row.fullName }}
+                    <div class="cell-sub">{{ row.employeeNumber }}</div>
+                  </td>
+                  <td>{{ row.conditionOfService ?? '—' }}</td>
+                  <td>{{ row.legacyScheme ?? 'None' }}</td>
+                  <td>
+                    <span class="status-badge" [class]="statusClass(row)">{{ outcome(row) }}</span>
+                    @for (message of row.messages; track $index) {
+                      <div class="message">{{ message }}</div>
+                    }
+                  </td>
+                  <td class="nowrap">
+                    {{ date(row.startDate) }}{{ row.endDate ? ' – ' + date(row.endDate) : '' }}
+                  </td>
+                </tr>
+              } @empty {
+                <tr>
+                  <td colspan="5" class="form-hint">No employees match.</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      }
+
+      @if (operationId(); as id) {
+        <app-operation-progress [operationId]="id" title="Converting the employees" />
+      }
+
+      <div class="form-actions">
+        <span class="spacer"></span>
+        <button class="btn" type="button" [disabled]="busy()" (click)="check()">
+          <mat-icon>refresh</mat-icon>{{ busy() === 'check' ? 'Checking…' : 'Check again' }}
+        </button>
+        <button class="btn btn-primary" type="button" [disabled]="ready() === 0 || busy()" (click)="convert()">
+          <mat-icon>sync_alt</mat-icon>
+          {{ busy() === 'convert' ? 'Converting…' : 'Convert ' + plural(ready(), 'employee') }}
+        </button>
+      </div>
+    </section>
+  }
+</div>

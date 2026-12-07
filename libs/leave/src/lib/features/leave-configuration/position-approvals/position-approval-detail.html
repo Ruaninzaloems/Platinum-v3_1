@@ -1,0 +1,343 @@
+<a class="back-link" routerLink="/configuration/approvals/positions"><mat-icon>arrow_back</mat-icon>Position Approvals</a>
+
+@if (loading() && !detail()) {
+  <div class="form-card loading">
+    <mat-spinner diameter="32" aria-label="Loading position" />
+  </div>
+} @else if (loadFailed()) {
+  <div class="form-card">
+    <div class="empty-state">
+      <mat-icon>cloud_off</mat-icon>
+      <span class="empty-title">The position could not be loaded</span>
+      <span class="empty-desc">It may not exist, or the Platinum Leave API is not running.</span>
+      <button class="btn" type="button" (click)="load()"><mat-icon>refresh</mat-icon>Try again</button>
+    </div>
+  </div>
+} @else if (detail(); as d) {
+  <div class="form-card">
+    <div class="editor-header">
+      <div class="editor-title">
+        <h2>{{ d.position.description }}</h2>
+        <span class="editor-sub">
+          ID {{ d.position.id }}{{ d.position.code ? ' · ' + d.position.code : '' }} · {{ d.position.department ?? 'No department' }}{{ d.position.division ? ' · ' + d.position.division : '' }}
+        </span>
+      </div>
+      <span class="spacer"></span>
+      @if (!d.position.isActive) {
+        <span class="status-badge status-locked">Disabled or obsolete</span>
+      }
+      @if (d.position.holder.isAmbiguous) {
+        <span class="status-badge status-rejected">Conflicting acting appointments</span>
+      } @else if (d.position.holder.isVacant) {
+        <span class="status-badge status-draft">Vacant</span>
+      } @else if (d.position.holder.isActing) {
+        <span class="status-badge status-pending">Acting appointment</span>
+      }
+    </div>
+
+    <dl class="detail-grid">
+      <div>
+        <dt>Holder today</dt>
+        <dd>
+          @if (d.position.holder.employeeName) {
+            {{ d.position.holder.employeeName }}{{ d.position.holder.isActing ? ' (acting)' : '' }}
+          } @else {
+            Nobody
+          }
+        </dd>
+      </div>
+      <div>
+        <dt>Permanent incumbent</dt>
+        <dd>{{ d.position.holder.incumbentName ?? 'Vacant' }}</dd>
+      </div>
+      <div>
+        <dt>Reports to</dt>
+        <dd>{{ d.position.superior ?? 'No position' }}</dd>
+      </div>
+      <div>
+        <dt>Positions reporting here</dt>
+        <dd>{{ d.position.subordinateCount }}</dd>
+      </div>
+    </dl>
+    <p class="risk-note">
+      <mat-icon>info</mat-icon>
+      Rights belong to the position: its holder has its Leave approval authority. An active acting employee replaces the
+      permanent incumbent.
+    </p>
+  </div>
+
+  <section class="form-card">
+    <div class="section-header">
+      <h3 class="form-section-title"><mat-icon>verified_user</mat-icon>Leave Approval Roles</h3>
+    </div>
+    <div class="roles-row">
+      <mat-checkbox
+        color="primary"
+        [checked]="isRecommender()"
+        [disabled]="saving() || (!d.position.isActive && !isRecommender())"
+        (change)="isRecommender.set($event.checked)"
+        >Leave Recommender</mat-checkbox
+      >
+      <mat-checkbox
+        color="primary"
+        [checked]="isApprover()"
+        [disabled]="saving() || (!d.position.isActive && !isApprover())"
+        (change)="isApprover.set($event.checked)"
+        >Leave Approver</mat-checkbox
+      >
+      <span class="spacer"></span>
+      <button class="btn" type="button" [disabled]="!rolesChanged() || saving()" (click)="discardRoles()">Discard</button>
+      <button class="btn btn-primary" type="button" [disabled]="!rolesChanged() || saving()" (click)="saveRoles()">
+        <mat-icon>save</mat-icon>Save Roles
+      </button>
+    </div>
+    <p class="form-hint">
+      Both roles may be set. A change applies as soon as it is saved.
+      @if (d.roles.lastChanged) {
+        Last changed by {{ d.roles.lastChangedByName ?? 'user ' + d.roles.lastChangedBy }} on
+        {{ d.roles.lastChanged | date: 'dd/MM/yyyy HH:mm' }}.
+      }
+    </p>
+  </section>
+
+  <section class="form-card">
+    <div class="section-header">
+      <h3 class="form-section-title"><mat-icon>north</mat-icon>Reports To</h3>
+    </div>
+    @if (d.reportsTo.length === 0) {
+      <p class="form-hint">This position does not report to any position.</p>
+    } @else {
+      <ng-container *ngTemplateOutlet="lineTable; context: { lines: d.reportsTo, show: 'superior' }" />
+    }
+    <p class="form-hint">View only. A reporting line is maintained on the superior position's page, under Positions Reporting Here.</p>
+  </section>
+
+  <section class="form-card">
+    <div class="section-header">
+      <h3 class="form-section-title"><mat-icon>south</mat-icon>Positions Reporting Here</h3>
+      <span class="spacer"></span>
+      @if (d.canEditStructure && d.position.isActive) {
+        <button class="btn btn-sm" type="button" [disabled]="saving()" (click)="addSubordinate()">
+          <mat-icon>add</mat-icon>Add Position
+        </button>
+      }
+    </div>
+    @if (d.reportingHere.length === 0) {
+      <p class="form-hint">No position reports to this one.</p>
+    } @else {
+      <ng-container *ngTemplateOutlet="lineTable; context: { lines: d.reportingHere, show: 'subordinate' }" />
+    }
+  </section>
+
+  <section class="form-card">
+    <div class="section-header">
+      <h3 class="form-section-title"><mat-icon>badge</mat-icon>Acting Appointments</h3>
+      <span class="spacer"></span>
+      @if (d.canEditStructure && d.position.isActive) {
+        <button class="btn btn-sm" type="button" [disabled]="saving()" (click)="addActing()">
+          <mat-icon>add</mat-icon>Add Acting Appointment
+        </button>
+      }
+    </div>
+    @if (d.acting.length === 0) {
+      <p class="form-hint">No acting appointments.</p>
+    } @else {
+      <div class="data-grid compact-grid">
+        <table>
+          <thead>
+            <tr>
+              <th>Acting Employee</th>
+              <th>From</th>
+              <th>To</th>
+              <th>Status</th>
+              <th class="actions-col">Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (appointment of d.acting; track appointment.employeeId + appointment.startDate) {
+              <tr [class.ended]="appointment.status === 'Ended'">
+                <td>
+                  <span class="cell-strong">{{ appointment.employeeName }}</span>
+                  <div class="cell-sub">{{ appointment.empCode ?? appointment.employeeId }}</div>
+                </td>
+                <td class="nowrap">
+                  {{ dmy(appointment.startDate) }}
+                  @if (appointment.hasTimeOfDay) {
+                    <mat-icon class="warn-icon" title="The stored date has a time of day; check it (see exceptions)">schedule</mat-icon>
+                  }
+                </td>
+                <td class="nowrap">{{ appointment.endDate ? dmy(appointment.endDate) : 'Open-ended' }}</td>
+                <td>{{ appointment.status }}</td>
+                <td class="actions-col">
+                  <span class="action-bar">
+                    @if (appointment.canEnd) {
+                      <button class="action-btn primary" type="button" title="Change end date" [attr.aria-label]="'End acting appointment of ' + appointment.employeeName" [disabled]="saving()" (click)="endActing(appointment)">
+                        <mat-icon>event_busy</mat-icon>
+                      </button>
+                    }
+                    @if (appointment.canDelete) {
+                      <button class="action-btn danger" type="button" title="Delete (starts today or later)" [attr.aria-label]="'Delete acting appointment of ' + appointment.employeeName" [disabled]="saving()" (click)="deleteActing(appointment)">
+                        <mat-icon>delete</mat-icon>
+                      </button>
+                    }
+                  </span>
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    }
+    <p class="risk-note">
+      <mat-icon>sync_alt</mat-icon>
+      Reporting lines and acting appointments can also be changed outside Leave. A change made outside Leave can
+      replace yours; Configuration Exceptions then lists it.
+    </p>
+  </section>
+
+  @if (d.exceptions.length) {
+    <section class="form-card">
+      <h3 class="form-section-title"><mat-icon>report</mat-icon>Configuration Exceptions</h3>
+      <ul class="issue-list">
+        @for (issue of d.exceptions; track $index) {
+          <li [class]="issue.severity === 'Error' ? 'error' : 'warning'">
+            <mat-icon>{{ issue.severity === 'Error' ? 'error' : 'warning' }}</mat-icon>
+            <span>{{ issue.message }}</span>
+          </li>
+        }
+      </ul>
+    </section>
+  }
+
+  <section class="form-card">
+    <div class="section-header">
+      <h3 class="form-section-title"><mat-icon>history</mat-icon>History</h3>
+      <span class="spacer"></span>
+      <button class="btn btn-sm" type="button" (click)="showHistory.set(!showHistory())">
+        <mat-icon>{{ showHistory() ? 'expand_less' : 'expand_more' }}</mat-icon>{{ showHistory() ? 'Hide' : 'Show' }}
+      </button>
+    </div>
+    @if (showHistory()) {
+      <h4 class="history-title">Leave approval roles</h4>
+      @if (d.roleHistory.length === 0) {
+        <p class="form-hint">No changes recorded.</p>
+      } @else {
+        <div class="data-grid compact-grid">
+          <table>
+            <thead>
+              <tr>
+                <th>Changed</th>
+                <th>By</th>
+                <th>Leave Recommender</th>
+                <th>Leave Approver</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (entry of d.roleHistory; track entry.id) {
+                <tr>
+                  <td class="nowrap">{{ entry.changedDate | date: 'dd/MM/yyyy HH:mm' }}</td>
+                  <td>{{ entry.changedByName ?? 'User ' + entry.changedBy }}</td>
+                  <td>{{ roleText(entry.previousIsRecommender) }} → {{ roleText(entry.isRecommender) }}</td>
+                  <td>{{ roleText(entry.previousIsApprover) }} → {{ roleText(entry.isApprover) }}</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      }
+      <h4 class="history-title">Reporting lines and acting appointments changed in Leave</h4>
+      @if (d.changes.length === 0) {
+        <p class="form-hint">No changes recorded. Changes made outside Leave are not recorded here.</p>
+      } @else {
+        <div class="data-grid compact-grid">
+          <table>
+            <thead>
+              <tr>
+                <th>Changed</th>
+                <th>By</th>
+                <th>Change</th>
+                <th>What</th>
+                <th>Period</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (change of d.changes; track change.id + change.changeSetId) {
+                <tr>
+                  <td class="nowrap">{{ change.changedDate | date: 'dd/MM/yyyy HH:mm' }}</td>
+                  <td>{{ change.changedByName ?? 'User ' + change.changedBy }}</td>
+                  <td>{{ changeLabel(change.changeType) }}</td>
+                  <td>{{ change.description }}</td>
+                  <td class="nowrap">
+                    @if (change.startDate) {
+                      {{ dmy(change.startDate) }} –
+                      @if (change.changeType === 'EndDateChanged') {
+                        {{ change.previousEndDate ? dmy(change.previousEndDate) : 'open' }} →
+                      }
+                      {{ change.endDate ? dmy(change.endDate) : 'open' }}
+                    }
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      }
+    }
+  </section>
+}
+
+<ng-template #lineTable let-lines="lines" let-show="show">
+  <div class="data-grid compact-grid">
+    <table>
+      <thead>
+        <tr>
+          <th>{{ show === 'superior' ? 'Reports To' : 'Position' }}</th>
+          <th>From</th>
+          <th>To</th>
+          <th>Status</th>
+          @if (show === 'subordinate') {
+            <th class="actions-col">Actions</th>
+          }
+        </tr>
+      </thead>
+      <tbody>
+        @for (line of lines; track line.superiorPositionId + '-' + line.subordinatePositionId + '-' + line.startDate) {
+          <tr [class.ended]="line.status === 'Ended'">
+            <td>
+              <a
+                class="cell-strong"
+                [routerLink]="['/configuration/approvals/positions', show === 'superior' ? line.superiorPositionId : line.subordinatePositionId]"
+                >{{ show === 'superior' ? line.superior : line.subordinate }}</a
+              >
+            </td>
+            <td class="nowrap">
+              {{ dmy(line.startDate) }}
+              @if (line.hasTimeOfDay) {
+                <mat-icon class="warn-icon" title="The stored date has a time of day; check it (see exceptions)">schedule</mat-icon>
+              }
+            </td>
+            <td class="nowrap">{{ line.endDate ? dmy(line.endDate) : 'Open-ended' }}</td>
+            <td>{{ line.status }}</td>
+            <!-- Reports To is view only: lines are ended or deleted from the superior's Positions Reporting Here. -->
+            @if (show === 'subordinate') {
+              <td class="actions-col">
+                <span class="action-bar">
+                  @if (line.canEnd) {
+                    <button class="action-btn primary" type="button" title="Change end date" [attr.aria-label]="'End reporting line of ' + line.subordinate + ' to ' + line.superior" [disabled]="saving()" (click)="endLine(line)">
+                      <mat-icon>event_busy</mat-icon>
+                    </button>
+                  }
+                  @if (line.canDelete) {
+                    <button class="action-btn danger" type="button" title="Delete (starts today or later)" [attr.aria-label]="'Delete reporting line of ' + line.subordinate + ' to ' + line.superior" [disabled]="saving()" (click)="deleteLine(line)">
+                      <mat-icon>delete</mat-icon>
+                    </button>
+                  }
+                </span>
+              </td>
+            }
+          </tr>
+        }
+      </tbody>
+    </table>
+  </div>
+</ng-template>

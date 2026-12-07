@@ -1,0 +1,241 @@
+<section class="form-section">
+  <div class="section-head">
+    <h3 class="form-section-title"><mat-icon>restart_alt</mat-icon>Cycle Start Dates</h3>
+    <span class="spacer"></span>
+    @if (data()?.history?.length) {
+      <button class="btn btn-sm" type="button" (click)="showHistory.set(!showHistory())">
+        <mat-icon>history</mat-icon>{{ showHistory() ? 'Hide history' : 'History' }}
+      </button>
+    }
+    @if (canChange() && data()?.options?.length) {
+      <button class="btn" type="button" (click)="startCreate()">
+        <mat-icon>add</mat-icon>Add Cycle Start Date
+      </button>
+    }
+  </div>
+  <p class="form-hint">
+    Leave Types whose cycles start on the employee's start date run from the joining date
+    @if (data()?.joiningDate; as joined) {
+      ({{ date(joined) }})
+    }
+    unless a cycle start date is set. From that date the cycles restart, for example when the employee
+    was linked to the Leave Type long after joining. Service is still counted from the joining date.
+  </p>
+
+  @if (loadError(); as error) {
+    <div class="form-banner-error" role="alert"><span>{{ error }}</span></div>
+  } @else if (data(); as current) {
+    @if (current.rows.length) {
+      <div class="data-grid">
+        <table>
+          <thead>
+            <tr>
+              <th>Leave Type</th>
+              <th>Cycle Start Date</th>
+              <th>Status</th>
+              <th>Last Changed</th>
+              <th class="actions-col">Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (row of current.rows; track row.id) {
+              <tr [class.inactive]="row.status !== 'Active'">
+                <td>
+                  <span class="cell-strong">{{ row.leaveType }}</span>
+                  <div class="cell-sub">{{ row.reason }}</div>
+                </td>
+                <td class="nowrap">
+                  {{ date(row.startDate) }}
+                  @if (row.source !== 'Manual') {
+                    <div class="cell-sub">{{ row.source }}</div>
+                  }
+                </td>
+                <td>
+                  @if (row.status === 'Cancelled') {
+                    <span class="status-badge status-cancelled">Cancelled</span>
+                  } @else if (row.lockedReason) {
+                    <span class="status-badge status-locked" [title]="row.lockedReason">Locked</span>
+                  } @else {
+                    <span class="status-badge status-active">Active</span>
+                  }
+                </td>
+                <td class="nowrap">
+                  {{ row.modifiedDate ?? row.createdDate | date: 'dd/MM/yyyy HH:mm' }}
+                  <div class="cell-sub">{{ row.modifiedBy ?? row.createdBy }}</div>
+                </td>
+                <td class="actions-col">
+                  @if (row.status === 'Active' && !row.lockedReason && canChange()) {
+                    <span class="action-bar">
+                      <button
+                        class="action-btn primary"
+                        type="button"
+                        title="Change"
+                        [attr.aria-label]="'Change ' + describe(row)"
+                        (click)="startCorrect(row)"
+                      >
+                        <mat-icon>edit</mat-icon>
+                      </button>
+                      <button
+                        class="action-btn danger"
+                        type="button"
+                        title="Cancel"
+                        [attr.aria-label]="'Cancel ' + describe(row)"
+                        (click)="cancelRow(row)"
+                      >
+                        <mat-icon>block</mat-icon>
+                      </button>
+                    </span>
+                  }
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    } @else {
+      <p class="form-hint">
+        @if (current.options.length) {
+          No cycle start dates: every Leave Type runs its cycles from the joining date.
+        } @else {
+          None of the employee's Leave Types start their cycles on the employee's start date.
+        }
+      </p>
+    }
+
+    @if (showHistory()) {
+      <div class="data-grid">
+        <table>
+          <thead>
+            <tr>
+              <th>When</th>
+              <th>Change</th>
+              <th>Leave Type</th>
+              <th>Cycle Start Date</th>
+              <th>Reason</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (entry of current.history; track entry.id) {
+              <tr>
+                <td class="nowrap">
+                  {{ entry.changedDate | date: 'dd/MM/yyyy HH:mm' }}
+                  <div class="cell-sub">{{ entry.changedBy }}</div>
+                </td>
+                <td>{{ entry.changeType }}</td>
+                <td>{{ entry.leaveType }}</td>
+                <td class="nowrap">{{ date(entry.startDate) }}</td>
+                <td>
+                  {{ entry.reason }}
+                  @if (entry.changeReason) {
+                    <div class="cell-sub">{{ entry.changeReason }}</div>
+                  }
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    }
+  }
+
+  @if (editing(); as current) {
+    <form class="extra-form" [formGroup]="form" (ngSubmit)="submit()" novalidate>
+      <h3 class="form-section-title">
+        <mat-icon>{{ current.row ? 'edit' : 'add_circle' }}</mat-icon>
+        {{ current.row ? 'Change cycle start date' : 'Add cycle start date' }}
+      </h3>
+      <fieldset [disabled]="saving()">
+        <div class="form-grid">
+          <div class="form-group">
+            <label for="cycleLeaveTypeId">Leave Type <span class="required">*</span></label>
+            <select
+              id="cycleLeaveTypeId"
+              class="form-control"
+              [class.error]="errorFor('leaveTypeId')"
+              formControlName="leaveTypeId"
+            >
+              <option [ngValue]="null" disabled>Select…</option>
+              @for (option of data()?.options ?? []; track option.leaveTypeId) {
+                <option [ngValue]="option.leaveTypeId">
+                  {{ option.description }} ({{ cycleLength(option.cycleLengthMonths) }} cycle)
+                </option>
+              }
+            </select>
+            @if (errorFor('leaveTypeId'); as error) {
+              <span class="form-error">{{ error }}</span>
+            } @else if (current.row) {
+              <span class="form-hint">The Leave Type cannot be changed; cancel and add a new one.</span>
+            }
+          </div>
+          <div class="form-group">
+            <label for="cycleStartDate">Cycle Start Date <span class="required">*</span></label>
+            <div class="date-field">
+              <input
+                id="cycleStartDate"
+                class="form-control"
+                [class.error]="errorFor('startDate')"
+                formControlName="startDate"
+                [matDatepicker]="cycleStart"
+                placeholder="dd/mm/yyyy"
+                autocomplete="off"
+              />
+              <mat-datepicker-toggle [for]="cycleStart" />
+              <mat-datepicker #cycleStart />
+            </div>
+            @if (errorFor('startDate'); as error) {
+              <span class="form-error">{{ error }}</span>
+            } @else if (selected()?.postedUntil; as posted) {
+              <span class="form-hint">Accruals or cycle ends are posted up to {{ date(posted) }}; the date must be after it.</span>
+            }
+          </div>
+          <div class="form-group span-all">
+            <div class="form-hint warning" role="note">
+              <mat-icon>warning_amber</mat-icon>
+              The cycle in progress ends the day before this date. If the Leave Type forfeits unused leave, its
+              cycle-end rules (forfeit and carry forward) apply then, and the new cycle's grants follow from this date.
+            </div>
+          </div>
+          <div class="form-group span-all">
+            <label for="cycleReason">Reason <span class="required">*</span></label>
+            <textarea
+              id="cycleReason"
+              class="form-control"
+              [class.error]="errorFor('reason')"
+              formControlName="reason"
+              maxlength="500"
+              rows="2"
+            ></textarea>
+            @if (errorFor('reason'); as error) {
+              <span class="form-error">{{ error }}</span>
+            }
+          </div>
+          @if (current.row) {
+            <div class="form-group span-all">
+              <label for="cycleChangeReason">Reason for the change <span class="required">*</span></label>
+              <textarea
+                id="cycleChangeReason"
+                class="form-control"
+                [class.error]="errorFor('changeReason')"
+                formControlName="changeReason"
+                maxlength="500"
+                rows="2"
+              ></textarea>
+              @if (errorFor('changeReason'); as error) {
+                <span class="form-error">{{ error }}</span>
+              }
+            </div>
+          }
+        </div>
+        <div class="form-actions">
+          <span class="spacer"></span>
+          <button class="btn" type="button" (click)="close()" [disabled]="saving()">Cancel</button>
+          <button class="btn btn-primary" type="submit" [disabled]="saving()">
+            <mat-icon>save</mat-icon>{{ saving() ? 'Saving…' : 'Submit' }}
+          </button>
+        </div>
+      </fieldset>
+    </form>
+  }
+
+  <app-error-popup [message]="bannerError()" [canReload]="conflict()" (reload)="reload()" (dismissed)="bannerError.set(null)" />
+</section>

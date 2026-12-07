@@ -1,0 +1,297 @@
+.loading {
+  display: flex;
+  justify-content: center;
+  padding: 48px 24px;
+}
+
+.back-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-bottom: 12px;
+  font-size: 13px;
+  font-weight: 500;
+  color: #3b82f6;
+  text-decoration: none;
+
+  mat-icon {
+    font-size: 18px;
+    width: 18px;
+    height: 18px;
+  }
+}
+
+.summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 20px;
+  font-size: 13px;
+  color: #475569;
+  padding-bottom: 12px;
+  border-bottom: 1px solid #f1f5f9;
+
+  strong {
+    font-size: 18px;
+    color: #0f2b46;
+    margin-right: 4px;
+  }
+}
+
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+
+  mat-icon {
+    font-size: 14px;
+    width: 14px;
+    height: 14px;
+  }
+}
+
+.pill-recommender {
+  background: #fef3c7;
+  color: #92400e;
+}
+
+.pill-approver {
+  background: #fee2e2;
+  color: #991b1b;
+}
+
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 12px 0 8px;
+
+  .filter {
+    width: 260px;
+  }
+}
+
+.segmented {
+  display: inline-flex;
+  border: 1px solid #e2e8f0;
+  border-radius: 6px;
+  overflow: hidden;
+
+  button {
+    padding: 7px 12px;
+    border: 0;
+    background: #fff;
+    font-size: 13px;
+    color: #334155;
+    cursor: pointer;
+
+    &.active {
+      background: #2563eb;
+      color: #fff;
+    }
+  }
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  padding-bottom: 10px;
+  margin-bottom: 8px;
+  border-bottom: 1px solid #f1f5f9;
+  font-size: 12px;
+  color: #64748b;
+
+  span {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+}
+
+.swatch {
+  display: inline-block;
+  width: 4px;
+  height: 14px;
+  border-radius: 2px;
+  background: #cbd5e1;
+
+  &.bar-recommender {
+    background: #16a34a;
+  }
+
+  &.bar-approver {
+    background: #2563eb;
+  }
+
+  &.bar-both {
+    background: #7c3aed;
+  }
+
+  &.gap-recommender {
+    background: #f59e0b;
+  }
+
+  &.gap-approver {
+    background: #fca5a5;
+  }
+}
+
+.tree {
+  max-height: 70vh;
+  overflow-y: auto;
+  border: 1px solid #f1f5f9;
+  border-radius: 6px;
+}
+
+.tree-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 34px;
+  padding: 2px 12px 2px 8px;
+  border-left: 4px solid #e2e8f0;
+  border-bottom: 1px solid #f8fafc;
+  font-size: 13px;
+
+  &.bar-recommender {
+    border-left-color: #16a34a;
+  }
+
+  &.bar-approver {
+    border-left-color: #2563eb;
+  }
+
+  &.bar-both {
+    border-left-color: #7c3aed;
+  }
+
+  &.gap-recommender {
+    background: #fffbeb;
+  }
+
+  &.gap-approver {
+    background: #fef2f2;
+  }
+}
+
+.indent {
+  flex: none;
+}
+
+.caret,
+.caret-space {
+  flex: none;
+  width: 22px;
+  height: 22px;
+}
+
+.caret {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #64748b;
+  cursor: pointer;
+}
+
+.name {
+  color: #1e293b;
+  text-decoration: none;
+
+  &:hover {
+    color: #2563eb;
+  }
+}
+
+.pid {
+  font-size: 11px;
+  color: #94a3b8;
+  font-family: ui-monospace, monospace;
+}
+
+.chip {
+  padding: 1px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.chip-holder {
+  background: #dcfce7;
+  border: 1px solid #86efac;
+  color: #166534;
+
+  .eid {
+    margin-left: 6px;
+    padding-left: 6px;
+    border-left: 1px solid #86efac;
+    font-weight: 400;
+    font-family: ui-monospace, monospace;
+  }
+}
+
+.chip-vacant {
+  background: #fffbeb;
+  border: 1px solid #fcd34d;
+  color: #92400e;
+}
+
+.chip-conflict {
+  background: #fee2e2;
+  border: 1px solid #fca5a5;
+  color: #991b1b;
+}
+
+.tag {
+  padding: 1px 6px;
+  border-radius: 4px;
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.tag-rec {
+  background: #dcfce7;
+  color: #166534;
+}
+
+.tag-app {
+  background: #dbeafe;
+  color: #1e40af;
+}
+
+.gap-icon {
+  font-size: 16px;
+  width: 16px;
+  height: 16px;
+  color: #d97706;
+
+  &.approver {
+    color: #dc2626;
+  }
+}
+
+.risk-note {
+  display: flex;
+  gap: 6px;
+  align-items: flex-start;
+  margin: 10px 0 0;
+  font-size: 12px;
+  color: #64748b;
+
+  mat-icon {
+    flex: none;
+    font-size: 16px;
+    width: 16px;
+    height: 16px;
+    color: #94a3b8;
+  }
+}

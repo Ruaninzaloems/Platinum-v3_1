@@ -127,6 +127,29 @@ stages:
           appName: 'Platinum-V3-Overtime-Postgres-API'
           package: '$(Build.ArtifactStagingDirectory)/overtime/**/*.zip'
 
+  # Leave (SQL Server). LEAVE-API/global.json pins SDK 10.0.202+, which '10.0.x' satisfies.
+  - job: Leave_API
+    displayName: 'Leave → Platinum-V3-Leave-API'
+    pool: { vmImage: $(vmImage) }
+    steps:
+      - task: UseDotNet@2
+        inputs: { packageType: 'sdk', version: '10.0.x' }
+      - task: DotNetCoreCLI@2
+        displayName: 'dotnet publish (Leave)'
+        inputs:
+          command: 'publish'
+          publishWebProjects: false
+          projects: 'LEAVE-API/Platinum.Leave.Api/Platinum.Leave.Api.csproj'
+          arguments: '-c $(buildConfiguration) -o $(Build.ArtifactStagingDirectory)/leave'
+          zipAfterPublish: true
+      - task: AzureWebApp@1
+        displayName: 'Deploy to Platinum-V3-Leave-API'
+        inputs:
+          azureSubscription: $(azureSubscription)
+          appType: 'webAppLinux'
+          appName: 'Platinum-V3-Leave-API'
+          package: '$(Build.ArtifactStagingDirectory)/leave/**/*.zip'
+
   # ========== NODE POSTGRES APIs ==========
   - job: AFS_API
     displayName: 'AFS → Platinum-V3-AFS-Postgres-API'

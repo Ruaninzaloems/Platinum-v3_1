@@ -1,0 +1,722 @@
+<a class="back-link" routerLink="/configuration/leave/types"
+  ><mat-icon>arrow_back</mat-icon>Leave Types</a
+>
+<app-error-popup
+  [message]="bannerError()"
+  [canReload]="conflict()"
+  (reload)="load()"
+  (dismissed)="bannerError.set(null)"
+/>
+
+@if (loading()) {
+  <div class="form-card loading">
+    <mat-spinner diameter="32" aria-label="Loading leave type" />
+  </div>
+} @else if (loadFailed()) {
+  <div class="form-card">
+    <div class="empty-state">
+      <mat-icon>cloud_off</mat-icon>
+      <span class="empty-title">The leave type could not be loaded</span>
+      <span class="empty-desc"
+        >It may have been removed, or the Platinum Leave API is not running.</span
+      >
+      <button class="btn" type="button" (click)="load()">
+        <mat-icon>refresh</mat-icon>Try again
+      </button>
+    </div>
+  </div>
+} @else {
+  <form class="form-card" [formGroup]="form" (ngSubmit)="submit()" novalidate>
+    <div class="editor-header">
+      <div class="editor-title">
+        <h2>{{ type()?.description || 'New Leave Type' }}</h2>
+        @if (type(); as saved) {
+          <span class="editor-sub">{{ classificationName() }} · ID {{ saved.id }}</span>
+        } @else {
+          <span class="editor-sub"
+            >Configure the leave type, then add its deduction priorities.</span
+          >
+        }
+      </div>
+      <span class="spacer"></span>
+      @if (type()) {
+        <span class="status-badge" [class]="isActive() ? 'status-active' : 'status-draft'">{{
+          isActive() ? 'Active' : 'Inactive'
+        }}</span>
+      }
+      @if (mode() === 'edit') {
+        <span class="status-badge status-pending">Editing</span>
+      } @else if (mode() === 'view') {
+        <span class="status-badge status-locked">Read-only</span>
+      }
+    </div>
+
+    <fieldset [disabled]="saving()">
+      <section class="form-section">
+        <h3 class="form-section-title"><mat-icon>tune</mat-icon>General Details</h3>
+        <div class="form-grid">
+          <div class="form-group">
+            <label for="description"
+              >{{ labels.description }} <span class="required">*</span></label
+            >
+            <input
+              id="description"
+              class="form-control"
+              [class.error]="errorFor('description')"
+              formControlName="description"
+              maxlength="100"
+              autocomplete="off"
+            />
+            @if (errorFor('description'); as error) {
+              <span class="form-error">{{ error }}</span>
+            }
+          </div>
+
+          <div class="form-group">
+            <label for="leaveClassificationId"
+              >{{ labels.leaveClassificationId }} <span class="required">*</span></label
+            >
+            <select
+              id="leaveClassificationId"
+              class="form-control"
+              [class.error]="errorFor('leaveClassificationId')"
+              formControlName="leaveClassificationId"
+            >
+              <option [ngValue]="null" disabled>Select…</option>
+              @for (item of classificationOptions(); track item.id) {
+                <option [ngValue]="item.id">
+                  {{ item.name }}{{ item.enabled ? '' : ' (disabled)' }}
+                </option>
+              }
+            </select>
+            @if (errorFor('leaveClassificationId'); as error) {
+              <span class="form-error">{{ error }}</span>
+            }
+            @if (classificationDisplay(); as display) {
+              <div class="classification-display" aria-label="Calendar colour and abbreviation">
+                @if (display.color) {
+                  <span class="colour-swatch" [style.background-color]="display.color"></span>
+                } @else {
+                  <span class="colour-value">No colour set</span>
+                }
+                @if (display.abbreviation) {
+                  <span class="colour-value"
+                    >{{ display.color ? '' : '· ' }}Calendar abbreviation
+                    {{ display.abbreviation }}</span
+                  >
+                }
+              </div>
+              <span class="form-hint"
+                >Colour and abbreviation come from the leave classification and are used on the
+                leave calendar.</span
+              >
+            }
+          </div>
+
+          <div class="option-group">
+            <span class="option-label" id="leaveBaseTypeLabel"
+              >{{ labels.leaveBaseType }} <span class="required">*</span></span
+            >
+            <mat-radio-group
+              class="radio-row"
+              formControlName="leaveBaseType"
+              aria-labelledby="leaveBaseTypeLabel"
+              color="primary"
+            >
+              @for (option of baseTypes; track option.value) {
+                <mat-radio-button [value]="option.value">{{ option.label }}</mat-radio-button>
+              }
+            </mat-radio-group>
+            @if (errorFor('leaveBaseType'); as error) {
+              <span class="form-error">{{ error }}</span>
+            } @else if (isCalendarDays()) {
+              <mat-checkbox formControlName="includePublicHolidays" color="primary"
+                >Include Public Holidays</mat-checkbox
+              >
+              <span class="form-hint"
+                >Calendar days count weekends and off days; tick to also count public
+                holidays.</span
+              >
+            } @else {
+              <span class="form-hint"
+                >Working days follow the employee's work schedule and exclude weekends, public
+                holidays and off days.</span
+              >
+            }
+          </div>
+
+          <div class="option-group">
+            <span class="option-label" id="balanceUnitLabel"
+              >{{ labels.balanceUnit }} <span class="required">*</span></span
+            >
+            <mat-radio-group
+              class="radio-row"
+              formControlName="balanceUnit"
+              aria-labelledby="balanceUnitLabel"
+              color="primary"
+            >
+              @for (option of balanceUnits; track option.value) {
+                <mat-radio-button [value]="option.value">{{ option.label }}</mat-radio-button>
+              }
+            </mat-radio-group>
+            @if (errorFor('balanceUnit'); as error) {
+              <span class="form-error">{{ error }}</span>
+            } @else if (type()?.balanceUnitLocked) {
+              <span class="form-hint"
+                >Locked: balances or transactions already exist for this leave type.</span
+              >
+            } @else {
+              <span class="form-hint"
+                >Unit of all balance amounts on this leave type and its deduction priorities.</span
+              >
+            }
+          </div>
+
+          <div class="form-group">
+            <label for="applicableGenderId">{{ labels.applicableGenderId }}</label>
+            <select
+              id="applicableGenderId"
+              class="form-control"
+              formControlName="applicableGenderId"
+            >
+              <option [ngValue]="null">All</option>
+              @for (item of genderOptions(); track item.id) {
+                <option [ngValue]="item.id">{{ item.name }}</option>
+              }
+            </select>
+            <span class="form-hint"
+              >Only employees of this gender receive the leave type through their scheme.</span
+            >
+          </div>
+
+          <div class="form-group">
+            <label for="maxAccumulation">{{ labels.maxAccumulation }} ({{ unit() }})</label>
+            <div class="unit-field">
+              <input
+                id="maxAccumulation"
+                class="form-control"
+                [class.error]="errorFor('maxAccumulation')"
+                type="number"
+                min="0"
+                step="0.01"
+                formControlName="maxAccumulation"
+              />
+              <span class="unit">{{ unit() }}</span>
+            </div>
+            @if (errorFor('maxAccumulation'); as error) {
+              <span class="form-error">{{ error }}</span>
+            } @else {
+              <span class="form-hint"
+                >Maximum across all deduction priorities. When set it overrides each priority's own
+                maximum.</span
+              >
+            }
+          </div>
+
+          <div class="form-group">
+            <label for="startDate">{{ labels.startDate }} <span class="required">*</span></label>
+            <div class="date-field">
+              <input
+                id="startDate"
+                class="form-control"
+                [class.error]="errorFor('startDate')"
+                formControlName="startDate"
+                [matDatepicker]="startPicker"
+                placeholder="dd/mm/yyyy"
+                autocomplete="off"
+              />
+              <mat-datepicker-toggle [for]="startPicker" />
+              <mat-datepicker #startPicker />
+            </div>
+            @if (errorFor('startDate'); as error) {
+              <span class="form-error">{{ error }}</span>
+            }
+          </div>
+
+          <div class="form-group">
+            <label for="endDate">{{ labels.endDate }}</label>
+            <div class="date-field">
+              <input
+                id="endDate"
+                class="form-control"
+                [class.error]="errorFor('endDate')"
+                formControlName="endDate"
+                [matDatepicker]="endPicker"
+                placeholder="Open-ended"
+                autocomplete="off"
+              />
+              <mat-datepicker-toggle [for]="endPicker" />
+              <mat-datepicker #endPicker />
+            </div>
+            @if (errorFor('endDate'); as error) {
+              <span class="form-error">{{ error }}</span>
+            } @else {
+              <span class="form-hint">Leave blank for open-ended.</span>
+            }
+          </div>
+
+          @if (isAnnualLeave()) {
+            <div class="option-group full-width">
+              <mat-checkbox formControlName="displayBalanceOnPayslip" color="primary"
+                >Display Balance on Payslip</mat-checkbox
+              >
+              <span class="form-hint"
+                >Shows the total balance across all deduction priorities on the payslip (Annual
+                Leave only).</span
+              >
+            </div>
+          }
+        </div>
+      </section>
+
+      <section class="form-section">
+        <h3 class="form-section-title"><mat-icon>event_repeat</mat-icon>Cycle Settings</h3>
+        <div class="form-grid cols-3">
+          <div class="form-group">
+            <label for="cycleStartBasis"
+              >{{ labels.cycleStartBasis }} <span class="required">*</span></label
+            >
+            <select
+              id="cycleStartBasis"
+              class="form-control"
+              [class.error]="errorFor('cycleStartBasis')"
+              formControlName="cycleStartBasis"
+            >
+              <option [ngValue]="null" disabled>Select…</option>
+              @for (option of cycleBases; track option.value) {
+                <option [ngValue]="option.value">{{ option.label }}</option>
+              }
+            </select>
+            @if (errorFor('cycleStartBasis'); as error) {
+              <span class="form-error">{{ error }}</span>
+            } @else {
+              <span class="form-hint">When each leave cycle starts.</span>
+            }
+          </div>
+
+          @if (isFixedCycle()) {
+            <div class="form-group">
+              <label for="cycleStartDate"
+                >{{ labels.cycleStartDate }} <span class="required">*</span></label
+              >
+              <div class="date-field">
+                <input
+                  id="cycleStartDate"
+                  class="form-control"
+                  [class.error]="errorFor('cycleStartDate')"
+                  formControlName="cycleStartDate"
+                  [matDatepicker]="cyclePicker"
+                  placeholder="dd/mm/yyyy"
+                  autocomplete="off"
+                />
+                <mat-datepicker-toggle [for]="cyclePicker" />
+                <mat-datepicker #cyclePicker />
+              </div>
+              @if (errorFor('cycleStartDate'); as error) {
+                <span class="form-error">{{ error }}</span>
+              }
+            </div>
+          }
+
+          <div class="form-group">
+            <label for="cycleLengthMonths"
+              >{{ labels.cycleLengthMonths }} <span class="required">*</span></label
+            >
+            <input
+              id="cycleLengthMonths"
+              class="form-control"
+              [class.error]="errorFor('cycleLengthMonths')"
+              type="number"
+              min="1"
+              step="1"
+              formControlName="cycleLengthMonths"
+            />
+            @if (errorFor('cycleLengthMonths'); as error) {
+              <span class="form-error">{{ error }}</span>
+            }
+          </div>
+        </div>
+      </section>
+
+      <section class="form-section">
+        <h3 class="form-section-title"><mat-icon>description</mat-icon>Document Requirements</h3>
+        <div class="option-group">
+          <mat-checkbox formControlName="documentRequired" color="primary"
+            >Document Required</mat-checkbox
+          >
+          <span class="form-hint"
+            >Require a supporting document when leave meets the thresholds below.</span
+          >
+        </div>
+        @if (documentRequired()) {
+          <div class="form-grid cols-3 nested">
+            <div class="form-group">
+              <label for="documentRequiredAfterDays">{{ labels.documentRequiredAfterDays }}</label>
+              <div class="unit-field">
+                <input
+                  id="documentRequiredAfterDays"
+                  class="form-control"
+                  [class.error]="errorFor('documentRequiredAfterDays')"
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  formControlName="documentRequiredAfterDays"
+                />
+                <span class="unit">days</span>
+              </div>
+              @if (errorFor('documentRequiredAfterDays'); as error) {
+                <span class="form-error">{{ error }}</span>
+              } @else {
+                <span class="form-hint">Leave of at least this many days needs a document.</span>
+              }
+            </div>
+            <div class="form-group">
+              <label for="documentRequiredAfterOccurrences">{{
+                labels.documentRequiredAfterOccurrences
+              }}</label>
+              <input
+                id="documentRequiredAfterOccurrences"
+                class="form-control"
+                [class.error]="errorFor('documentRequiredAfterOccurrences')"
+                type="number"
+                min="1"
+                step="1"
+                formControlName="documentRequiredAfterOccurrences"
+              />
+              @if (errorFor('documentRequiredAfterOccurrences'); as error) {
+                <span class="form-error">{{ error }}</span>
+              }
+            </div>
+            <div class="form-group">
+              <label for="documentOccurrencePeriodWeeks">{{
+                labels.documentOccurrencePeriodWeeks
+              }}</label>
+              <div class="unit-field">
+                <input
+                  id="documentOccurrencePeriodWeeks"
+                  class="form-control"
+                  [class.error]="errorFor('documentOccurrencePeriodWeeks')"
+                  type="number"
+                  min="1"
+                  step="1"
+                  formControlName="documentOccurrencePeriodWeeks"
+                />
+                <span class="unit">weeks</span>
+              </div>
+              @if (errorFor('documentOccurrencePeriodWeeks'); as error) {
+                <span class="form-error">{{ error }}</span>
+              } @else {
+                <span class="form-hint">Window in which occurrences are counted.</span>
+              }
+            </div>
+          </div>
+        }
+      </section>
+
+      <div class="form-grid split-sections">
+        <section class="form-section">
+          <h3 class="form-section-title">
+            <mat-icon>remove_circle_outline</mat-icon>Negative Leave
+          </h3>
+          <div class="option-group">
+            <mat-checkbox formControlName="allowNegativeBalance" color="primary"
+              >Allow Negative Balance</mat-checkbox
+            >
+          </div>
+          @if (allowNegative()) {
+            <div class="form-group nested">
+              <label for="negativeBalanceLimit"
+                >{{ labels.negativeBalanceLimit }} ({{ unit() }})</label
+              >
+              <div class="unit-field">
+                <input
+                  id="negativeBalanceLimit"
+                  class="form-control"
+                  [class.error]="errorFor('negativeBalanceLimit')"
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  formControlName="negativeBalanceLimit"
+                />
+                <span class="unit">{{ unit() }}</span>
+              </div>
+              @if (errorFor('negativeBalanceLimit'); as error) {
+                <span class="form-error">{{ error }}</span>
+              } @else {
+                <span class="form-hint">How far below zero the balance may go.</span>
+              }
+            </div>
+          }
+        </section>
+
+        <section class="form-section">
+          <h3 class="form-section-title"><mat-icon>paid</mat-icon>Encashment</h3>
+          <div class="option-group checkbox-row">
+            <mat-checkbox formControlName="allowEncashment" color="primary"
+              >Allow Encashment</mat-checkbox
+            >
+            <mat-checkbox formControlName="encashOnTermination" color="primary"
+              >Encash on Termination</mat-checkbox
+            >
+          </div>
+          @if (allowEncashment()) {
+            <div class="form-grid nested">
+              <div class="form-group">
+                <label for="minEncashment">{{ labels.minEncashment }} ({{ unit() }})</label>
+                <div class="unit-field">
+                  <input
+                    id="minEncashment"
+                    class="form-control"
+                    [class.error]="errorFor('minEncashment')"
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    formControlName="minEncashment"
+                  />
+                  <span class="unit">{{ unit() }}</span>
+                </div>
+                @if (errorFor('minEncashment'); as error) {
+                  <span class="form-error">{{ error }}</span>
+                }
+              </div>
+              <div class="form-group">
+                <label for="maxEncashment">{{ labels.maxEncashment }} ({{ unit() }})</label>
+                <div class="unit-field">
+                  <input
+                    id="maxEncashment"
+                    class="form-control"
+                    [class.error]="errorFor('maxEncashment')"
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    formControlName="maxEncashment"
+                  />
+                  <span class="unit">{{ unit() }}</span>
+                </div>
+                @if (errorFor('maxEncashment'); as error) {
+                  <span class="form-error">{{ error }}</span>
+                }
+              </div>
+            </div>
+          }
+        </section>
+      </div>
+
+      @if (editing()) {
+        <div class="form-grid cols-3 effective-row">
+          <div class="form-group">
+            <label for="effectiveDate">Effective Date</label>
+            <div id="effectiveDate" class="read-only-value">{{ today | date: 'dd/MM/yyyy' }}</div>
+            <span class="form-hint">Recorded in the leave type history; always today.</span>
+          </div>
+        </div>
+      }
+
+      <div class="form-actions">
+        @if (type(); as saved) {
+          @if (saved.modifiedDate) {
+            <span class="audit-meta"
+              >Last updated{{ byUser(saved.modifiedByName, saved.modifiedBy) }} on
+              {{ saved.modifiedDate | date: 'dd/MM/yyyy HH:mm' }}</span
+            >
+          } @else {
+            <span class="audit-meta"
+              >Created{{ byUser(saved.createdByName, saved.createdBy) }} on
+              {{ saved.createdDate | date: 'dd/MM/yyyy HH:mm' }}</span
+            >
+          }
+        }
+        <span class="spacer"></span>
+        @if (type()) {
+          <button
+            class="btn"
+            type="button"
+            (click)="toggleTypeHistory()"
+            [attr.aria-expanded]="typeHistory().open"
+          >
+            <mat-icon>history</mat-icon>Leave Type History
+          </button>
+        }
+        @if (editing()) {
+          <button class="btn" type="button" (click)="cancel()" [disabled]="saving()">Cancel</button>
+          <button class="btn btn-primary" type="submit" [disabled]="saving()">
+            <mat-icon>save</mat-icon>{{ saving() ? 'Saving…' : 'Submit' }}
+          </button>
+        } @else {
+          <button class="btn btn-primary" type="button" (click)="edit()">
+            <mat-icon>edit</mat-icon>Edit
+          </button>
+        }
+      </div>
+    </fieldset>
+
+    @if (typeHistory().open) {
+      <app-history-panel
+        title="Leave Type History"
+        [entries]="typeHistory().entries"
+        [loading]="typeHistory().loading"
+        [failed]="typeHistory().failed"
+        (closed)="toggleTypeHistory()"
+      />
+    }
+  </form>
+
+  @if (type(); as saved) {
+    <section class="form-card rules-card" aria-labelledby="rulesTitle">
+      <div class="rules-header">
+        <div>
+          <h3 class="form-section-title" id="rulesTitle">
+            <mat-icon>format_list_numbered</mat-icon>Deduction Priority Rules
+          </h3>
+          <p class="form-section-sub">
+            Leave is deducted in priority order. Amounts are in <strong>{{ unit() }}</strong
+            >; schemes inherit these rules without changes.
+          </p>
+        </div>
+        <span class="spacer"></span>
+        <button
+          class="btn"
+          type="button"
+          (click)="export('xlsx')"
+          [disabled]="!saved.rules.length || exporting() !== null"
+        >
+          <mat-icon>table_view</mat-icon
+          >{{ exporting() === 'xlsx' ? 'Exporting…' : 'Export Excel' }}
+        </button>
+        <button
+          class="btn"
+          type="button"
+          (click)="export('pdf')"
+          [disabled]="!saved.rules.length || exporting() !== null"
+        >
+          <mat-icon>picture_as_pdf</mat-icon
+          >{{ exporting() === 'pdf' ? 'Exporting…' : 'Export PDF' }}
+        </button>
+        <button
+          class="btn"
+          type="button"
+          (click)="toggleRuleHistory()"
+          [attr.aria-expanded]="ruleHistory().open"
+        >
+          <mat-icon>history</mat-icon>Rule History
+        </button>
+        <button
+          class="btn btn-primary"
+          type="button"
+          (click)="openRule(null)"
+          [disabled]="editing() || ruleBusy()"
+        >
+          <mat-icon>add</mat-icon>Add Rule
+        </button>
+      </div>
+
+      @if (editing()) {
+        <p class="rules-locked" role="status">
+          <mat-icon>info</mat-icon>Submit or cancel the leave type changes before changing its
+          deduction priorities.
+        </p>
+      }
+
+      @if (rules().length === 0) {
+        <div class="empty-state">
+          <mat-icon>playlist_add</mat-icon>
+          <span class="empty-title">No deduction priorities yet</span>
+          <span class="empty-desc"
+            >Add at least one rule; the first one becomes Deduction Priority 1.</span
+          >
+        </div>
+      } @else {
+        <div class="data-grid rules-grid">
+          <table>
+            <thead>
+              <tr>
+                <th class="num">Priority</th>
+                <th>Description</th>
+                <th>Service Period</th>
+                <th>Accrual</th>
+                <th class="num">Max Accum.</th>
+                <th>Pro-Rata</th>
+                <th>Carry Forward</th>
+                <th>Forfeit</th>
+                <th>Leave Entitlement</th>
+                <th>Valid</th>
+                <th class="actions-col">Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (rule of rules(); track rule.id) {
+                <tr>
+                  <td class="num">
+                    <span class="priority">{{ rule.deductionPriority }}</span>
+                  </td>
+                  <td class="cell-strong">{{ rule.description }}</td>
+                  <td>{{ servicePeriod(rule) }}</td>
+                  <td>{{ accrual(rule) }}</td>
+                  <td class="num">{{ rule.maxAccumulation ?? '—' }}</td>
+                  <td>
+                    {{ rule.proRataAccrual ? 'Accrual' : ''
+                    }}{{ rule.proRataAccrual && rule.proRataOnTermination ? ', ' : ''
+                    }}{{ rule.proRataOnTermination ? 'Termination' : ''
+                    }}{{ !rule.proRataAccrual && !rule.proRataOnTermination ? 'No' : '' }}
+                  </td>
+                  <td>{{ carryForward(rule) }}</td>
+                  <td>{{ rule.forfeitUnusedLeave ? 'Yes' : 'No' }}</td>
+                  <td>{{ entitlement(rule) }}</td>
+                  <td class="nowrap">
+                    {{ rule.startDate | date: 'dd/MM/yyyy' }} –
+                    {{ rule.endDate ? (rule.endDate | date: 'dd/MM/yyyy') : 'Open-ended' }}
+                  </td>
+                  <td class="actions-col">
+                    <span class="action-bar">
+                      <button
+                        class="action-btn info"
+                        type="button"
+                        title="View"
+                        [attr.aria-label]="'View priority ' + rule.deductionPriority"
+                        (click)="openRule(rule)"
+                        [disabled]="editing() || ruleBusy()"
+                      >
+                        <mat-icon>visibility</mat-icon>
+                      </button>
+                      <button
+                        class="action-btn primary"
+                        type="button"
+                        title="Edit"
+                        [attr.aria-label]="'Edit priority ' + rule.deductionPriority"
+                        (click)="openRule(rule, true)"
+                        [disabled]="editing() || ruleBusy()"
+                      >
+                        <mat-icon>edit</mat-icon>
+                      </button>
+                      <button
+                        class="action-btn danger"
+                        type="button"
+                        title="Delete"
+                        [attr.aria-label]="'Delete priority ' + rule.deductionPriority"
+                        (click)="deleteRule(rule)"
+                        [disabled]="editing() || ruleBusy()"
+                      >
+                        <mat-icon>delete</mat-icon>
+                      </button>
+                    </span>
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      }
+
+      @if (ruleHistory().open) {
+        <app-history-panel
+          title="Deduction Priority History"
+          [entries]="ruleHistory().entries"
+          [loading]="ruleHistory().loading"
+          [failed]="ruleHistory().failed"
+          [showRule]="true"
+          (closed)="toggleRuleHistory()"
+        />
+      }
+    </section>
+  }
+}

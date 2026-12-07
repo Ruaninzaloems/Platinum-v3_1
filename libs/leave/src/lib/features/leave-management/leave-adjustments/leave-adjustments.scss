@@ -1,0 +1,34 @@
+// Leave Adjustments editor: additions to the shared editor styles (../leave-requests/leave-form.scss).
+
+// Balance per deduction priority: the chosen priority is highlighted.
+.la-grid {
+  margin-bottom: 6px;
+
+  .la-target td {
+    background: #eff6ff;
+    font-weight: 600;
+  }
+
+  .plus {
+    color: #1565c0;
+  }
+
+  .minus {
+    color: #c62828;
+  }
+}
+
+// "+ Add / − Deduct" before the units.
+.la-units {
+  display: flex;
+  gap: 8px;
+
+  .la-direction {
+    flex: 0 0 110px;
+  }
+
+  input {
+    flex: 1;
+    min-width: 0;
+  }
+}

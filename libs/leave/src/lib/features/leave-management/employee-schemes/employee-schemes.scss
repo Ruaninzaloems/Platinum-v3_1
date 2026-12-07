@@ -1,0 +1,152 @@
+@use '../../leave-configuration/shared/config-form';
+
+.notice {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin-bottom: 12px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  font-size: 13px;
+
+  mat-icon {
+    flex: none;
+    font-size: 18px;
+    width: 18px;
+    height: 18px;
+  }
+}
+
+.notice-warning {
+  border: 1px solid #fde68a;
+  background: #fffbeb;
+  color: #92400e;
+}
+
+.scope-note {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 12px;
+  font-size: 12px;
+  color: #64748b;
+
+  mat-icon {
+    font-size: 16px;
+    width: 16px;
+    height: 16px;
+    color: #94a3b8;
+  }
+}
+
+.toolbar {
+  row-gap: 8px;
+
+  .toolbar-search {
+    flex: 1 1 260px;
+  }
+
+  .filter {
+    width: auto;
+    min-width: 150px;
+  }
+}
+
+.include-ended {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: #475569;
+}
+
+.check-summary {
+  margin-bottom: 14px;
+  padding: 10px 14px;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  background: #f8fafc;
+  font-size: 13px;
+
+  header {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-weight: 600;
+    color: #1e293b;
+
+    mat-icon {
+      font-size: 18px;
+      width: 18px;
+      height: 18px;
+      color: #3b82f6;
+    }
+  }
+
+  .summary-grid {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 18px;
+    margin-top: 6px;
+    color: #475569;
+  }
+
+  .warn strong {
+    color: #b45309;
+  }
+
+  .check-note {
+    margin: 6px 0 0;
+    font-size: 11px;
+    color: #94a3b8;
+  }
+}
+
+.data-grid {
+  overflow-x: auto;
+
+  td {
+    vertical-align: top;
+  }
+}
+
+.nowrap {
+  white-space: nowrap;
+}
+
+tr.row-review td {
+  background: #fffaf0;
+}
+
+.status-badge + .status-badge {
+  margin-left: 4px;
+}
+
+.issue-count {
+  color: #b45309;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: help;
+}
+
+.pager {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+  font-size: 12px;
+
+  .page-label {
+    color: #475569;
+  }
+}
+
+.result-count {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+tr.clickable {
+  cursor: pointer;
+}

@@ -1,0 +1,237 @@
+@if (loading() && !overview()) {
+  <div class="form-card loading"><mat-spinner diameter="32" aria-label="Loading approval workflows" /></div>
+} @else if (loadFailed()) {
+  <div class="form-card">
+    <div class="empty-state">
+      <mat-icon>cloud_off</mat-icon>
+      <span class="empty-title">The approval configuration could not be loaded</span>
+      <span class="empty-desc">Check that the Platinum Leave API is running, then try again.</span>
+      <button class="btn" type="button" (click)="load()"><mat-icon>refresh</mat-icon>Try again</button>
+    </div>
+  </div>
+} @else if (overview(); as data) {
+  <section class="form-card methods-summary">
+    <div class="section-header">
+      <h3 class="form-section-title"><mat-icon>rule</mat-icon>Approval Methods</h3>
+      <span class="spacer"></span>
+      <a class="btn btn-sm" routerLink="/configuration/approvals/setup"><mat-icon>tune</mat-icon>Change on Setup</a>
+    </div>
+    <ul class="method-list">
+      @for (type of data.transactionTypes; track type.transactionType) {
+        <li>
+          <span class="cell-strong">{{ type.label }}</span>
+          @if (type.setup; as setup) {
+            <span>
+              {{ methodLabels[setup.method] }}{{ setup.method === 'Organogram' ? ' (' + setup.organogramLevels + (setup.organogramLevels === 1 ? ' level)' : ' levels)') : '' }}
+            </span>
+            @if (setup.method === 'Configured' && !type.activeDefault) {
+              <span class="status-badge status-rejected">No active default</span>
+            }
+          } @else {
+            <span class="text-muted">Not configured</span>
+          }
+        </li>
+      }
+    </ul>
+    <p class="risk-note">
+      <mat-icon>info</mat-icon>
+      A Configured workflow is chosen by the employee's division, then department, then the default. Transactions
+      already submitted keep their approvers when the configuration changes.
+    </p>
+  </section>
+
+  <section class="form-card">
+    <div class="toolbar">
+      <h3 class="form-section-title"><mat-icon>account_tree</mat-icon>Configured Workflows</h3>
+      <div class="toolbar-search">
+        <input
+          id="workflowSearch"
+          type="search"
+          placeholder="Search workflows or scopes…"
+          aria-label="Search workflows"
+          [value]="search()"
+          (input)="onSearch($event)"
+        />
+      </div>
+      <select id="workflowTypeFilter" class="form-control filter" aria-label="Filter by transaction" (change)="onTypeFilter($event)">
+        <option value="">All transactions</option>
+        @for (type of data.transactionTypes; track type.transactionType) {
+          <option [value]="type.transactionType" [selected]="typeFilter() === type.transactionType">{{ type.label }}</option>
+        }
+      </select>
+      <select id="workflowStatusFilter" class="form-control filter" aria-label="Filter by status" (change)="onStatusFilter($event)">
+        <option value="all">All statuses</option>
+        <option value="active">Active</option>
+        <option value="inactive">Inactive</option>
+      </select>
+      <span class="spacer"></span>
+      <a class="btn btn-primary" routerLink="new"><mat-icon>add</mat-icon>New Workflow</a>
+    </div>
+
+    @if (filtered().length === 0) {
+      <div class="empty-state">
+        <mat-icon>{{ data.workflows.length ? 'search_off' : 'account_tree' }}</mat-icon>
+        <span class="empty-title">{{ data.workflows.length ? 'No workflows match the search and filters' : 'No workflows yet' }}</span>
+      </div>
+    } @else {
+      <div class="data-grid compact-grid">
+        <table>
+          <thead>
+            <tr>
+              <th>Workflow</th>
+              <th>Transaction</th>
+              <th>Scope</th>
+              <th>Levels</th>
+              <th>Status</th>
+              <th>Last Changed</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (workflow of filtered(); track workflow.id) {
+              <tr class="clickable" (click)="open(workflow)">
+                <td class="cell-strong">{{ workflow.name }}</td>
+                <td>{{ workflow.transactionTypeLabel }}</td>
+                <td>{{ workflow.scope }}</td>
+                <td>{{ workflow.levelCount }} ({{ workflow.positionCount }} positions)</td>
+                <td>
+                  <span class="status-badge" [class]="workflow.isActive ? 'status-active' : 'status-draft'">
+                    {{ workflow.isActive ? 'Active' : 'Inactive' }}
+                  </span>
+                </td>
+                <td class="nowrap">{{ workflow.lastChanged | date: 'dd/MM/yyyy HH:mm' }}</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    }
+  </section>
+
+  <section class="form-card">
+    <div class="section-header">
+      <h3 class="form-section-title"><mat-icon>preview</mat-icon>Who Would Approve?</h3>
+    </div>
+    <div class="preview-inputs">
+      <select id="previewType" class="form-control" aria-label="Preview transaction" (change)="onPreviewType($event)">
+        @for (type of data.transactionTypes; track type.transactionType) {
+          <option [value]="type.transactionType" [selected]="previewType() === type.transactionType">{{ type.label }}</option>
+        }
+      </select>
+      <div class="employee-picker">
+        @if (employee(); as chosen) {
+          <div class="picked">
+            <span class="cell-strong">{{ chosen.name }}</span>
+            <span class="text-muted">{{ chosen.empCode }}</span>
+            <button type="button" class="action-btn" aria-label="Clear employee" (click)="pickEmployee(null)">
+              <mat-icon>close</mat-icon>
+            </button>
+          </div>
+        } @else {
+          <input
+            id="previewEmployee"
+            class="form-control"
+            type="search"
+            placeholder="Search employee by name or number…"
+            autocomplete="off"
+            [value]="employeeSearch()"
+            (input)="onEmployeeSearch($event)"
+          />
+          @if (employeeOptions().length) {
+            <ul class="options" role="listbox" aria-label="Matching employees">
+              @for (option of employeeOptions(); track option.id) {
+                <li>
+                  <button type="button" role="option" (click)="pickEmployee(option)">
+                    {{ option.name }} <span class="text-muted">{{ option.empCode }}</span>
+                  </button>
+                </li>
+              }
+            </ul>
+          }
+        }
+      </div>
+    </div>
+    @if (previewError(); as error) {
+      <div class="form-banner-error" role="alert">{{ error }}</div>
+    }
+    @if (preview(); as p) {
+      <div class="preview-result">
+        <p class="preview-summary">
+          <span class="cell-strong">{{ p.employeeName }}</span>
+          · {{ p.position ?? 'No position' }} · {{ p.department ?? '—' }}{{ p.division ? ' / ' + p.division : '' }}
+        </p>
+        <p class="preview-message">{{ p.message }}</p>
+        @if (p.workflow; as w) {
+          <p class="preview-summary">
+            <a class="cell-strong" [routerLink]="['/configuration/approvals/workflows', w.id]">{{ w.name }}</a>
+            <span class="badge badge-info">Matched by {{ p.matchedBy }}</span>
+          </p>
+          <ol class="level-list">
+            @for (level of p.levels; track level.levelNo) {
+              <li>
+                <span class="level-no">Level {{ level.levelNo }}</span>
+                <span>
+                  @for (position of level.positions; track position.positionId) {
+                    <span class="level-position">
+                      {{ position.description }}:
+                      @if (position.isVacant) {
+                        <span class="status-badge status-draft">Vacant</span>
+                      } @else {
+                        {{ position.holderName }}{{ position.holderIsActing ? ' (acting)' : '' }}
+                      }
+                    </span>
+                  }
+                </span>
+              </li>
+            }
+          </ol>
+        }
+      </div>
+    }
+  </section>
+
+  <section class="form-card">
+    <div class="section-header">
+      <h3 class="form-section-title"><mat-icon>history</mat-icon>Change History</h3>
+      <span class="spacer"></span>
+      <button class="btn btn-sm" type="button" (click)="toggleHistory()">{{ showHistory() ? 'Hide' : 'Show' }} history</button>
+    </div>
+    @if (showHistory()) {
+      @if (history(); as entries) {
+        @if (entries.length === 0) {
+          <p class="text-muted">No changes yet.</p>
+        } @else {
+          <div class="data-grid compact-grid">
+            <table>
+              <thead>
+                <tr>
+                  <th>When</th>
+                  <th>By</th>
+                  <th>Transaction</th>
+                  <th>Workflow</th>
+                  <th>Field</th>
+                  <th>Previous</th>
+                  <th>New</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (entry of entries; track entry.id) {
+                  <tr>
+                    <td class="nowrap">{{ entry.changedDate | date: 'dd/MM/yyyy HH:mm' }}</td>
+                    <td>{{ entry.changedByName ?? 'User ' + entry.changedBy }}</td>
+                    <td>{{ entry.transactionTypeLabel }}</td>
+                    <td>{{ workflowName(entry.workflowId) ?? '—' }}</td>
+                    <td>{{ entry.field }}</td>
+                    <td>{{ entry.previousValue ?? '—' }}</td>
+                    <td>{{ entry.newValue ?? '—' }}</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        }
+      } @else {
+        <mat-spinner diameter="24" aria-label="Loading history" />
+      }
+    }
+  </section>
+}

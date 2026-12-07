@@ -1,0 +1,59 @@
+@use '../types/leave-type-list';
+
+.toolbar {
+  flex-wrap: wrap;
+  row-gap: 8px;
+}
+
+.year-picker {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+
+  .form-control {
+    width: 84px;
+    text-align: center;
+  }
+}
+
+.view-toggle {
+  display: flex;
+  gap: 4px;
+
+  .btn.active {
+    background: #eff6ff;
+    border-color: #93c5fd;
+    color: #1d4ed8;
+  }
+}
+
+.correction-note {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 12px;
+  font-size: 12px;
+  color: #b45309;
+
+  mat-icon {
+    font-size: 16px;
+    width: 16px;
+    height: 16px;
+  }
+}
+
+.nowrap {
+  white-space: nowrap;
+}
+
+tr.observed-row td {
+  background: #fbfcfe;
+}
+
+tr.row-error td {
+  background: #fff7f7;
+}
+
+.status-badge + .status-badge {
+  margin-left: 4px;
+}

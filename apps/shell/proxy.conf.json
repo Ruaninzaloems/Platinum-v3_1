@@ -60,6 +60,12 @@
     "changeOrigin": true,
     "pathRewrite": { "^/overtime-app/api": "/api" }
   },
+  "^/leave-app/api/(.*)$": {
+    "target": "https://platinum-v3-leave-api.azurewebsites.net",
+    "secure": true,
+    "changeOrigin": true,
+    "pathRewrite": { "^/leave-app/api": "/api" }
+  },
   "^/george-app/api/(.*)$": {
     "target": "https://georgeplatinumuatapi.azurewebsites.net",
     "secure": true,

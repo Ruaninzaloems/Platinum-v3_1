@@ -1,0 +1,395 @@
+<a class="back-link" routerLink="/configuration/leave/schemes"
+  ><mat-icon>arrow_back</mat-icon>Leave Schemes</a
+>
+<app-error-popup
+  [message]="bannerError()"
+  [canReload]="conflict()"
+  (reload)="load()"
+  (dismissed)="bannerError.set(null)"
+/>
+
+@if (loading()) {
+  <div class="form-card loading">
+    <mat-spinner diameter="32" aria-label="Loading leave scheme" />
+  </div>
+} @else if (loadFailed()) {
+  <div class="form-card">
+    <div class="empty-state">
+      <mat-icon>cloud_off</mat-icon>
+      <span class="empty-title">The leave scheme could not be loaded</span>
+      <span class="empty-desc">It may not exist, or the Platinum Leave API is not running.</span>
+      <button class="btn" type="button" (click)="load()">
+        <mat-icon>refresh</mat-icon>Try again
+      </button>
+    </div>
+  </div>
+} @else {
+  <form class="form-card" [formGroup]="form" (ngSubmit)="submit()" novalidate>
+    <div class="editor-header">
+      <div class="editor-title">
+        <h2>{{ scheme()?.description || 'New Leave Scheme' }}</h2>
+        @if (scheme(); as saved) {
+          <span class="editor-sub">ID {{ saved.id }}</span>
+        } @else {
+          <span class="editor-sub"
+            >Name the scheme, set its validity and select its leave types.</span
+          >
+        }
+      </div>
+      <span class="spacer"></span>
+      @if (scheme(); as saved) {
+        <span class="status-badge" [class]="statusClass(saved.status)">{{ saved.status }}</span>
+      }
+      @if (mode() === 'edit') {
+        <span class="status-badge status-pending">Editing</span>
+      } @else if (mode() === 'view') {
+        <span class="status-badge status-locked">Read-only</span>
+      }
+    </div>
+
+    <fieldset [disabled]="saving()">
+      <section class="form-section">
+        <h3 class="form-section-title"><mat-icon>badge</mat-icon>Scheme Details</h3>
+        <div class="form-grid">
+          <div class="form-group">
+            <label for="description">Description <span class="required">*</span></label>
+            <input
+              id="description"
+              class="form-control"
+              [class.error]="errorFor('description')"
+              formControlName="description"
+              maxlength="200"
+              autocomplete="off"
+            />
+            @if (errorFor('description'); as error) {
+              <span class="form-error">{{ error }}</span>
+            } @else {
+              <span class="form-hint">Must be unique, including ended schemes.</span>
+            }
+          </div>
+          <div class="form-group">
+            <label for="conditionOfServiceId"
+              >Condition of Service <span class="required">*</span></label
+            >
+            <select
+              id="conditionOfServiceId"
+              class="form-control"
+              [class.error]="errorFor('conditionOfServiceId')"
+              formControlName="conditionOfServiceId"
+            >
+              <option [ngValue]="null" disabled>Select…</option>
+              @for (item of conditionOptions(); track item.id) {
+                <option [ngValue]="item.id">
+                  {{ item.name }}{{ item.enabled ? '' : ' (disabled)' }}
+                </option>
+              }
+            </select>
+            @if (errorFor('conditionOfServiceId'); as error) {
+              <span class="form-error">{{ error }}</span>
+            } @else {
+              <span class="form-hint">From Payroll Conditions of Service.</span>
+            }
+          </div>
+          <div class="form-group">
+            <label for="startDate">Start Date <span class="required">*</span></label>
+            <div class="date-field">
+              <input
+                id="startDate"
+                class="form-control"
+                [class.error]="errorFor('startDate')"
+                formControlName="startDate"
+                [matDatepicker]="startPicker"
+                placeholder="dd/mm/yyyy"
+                autocomplete="off"
+              />
+              <mat-datepicker-toggle [for]="startPicker" />
+              <mat-datepicker #startPicker />
+            </div>
+            @if (errorFor('startDate'); as error) {
+              <span class="form-error">{{ error }}</span>
+            }
+          </div>
+          <div class="form-group">
+            <label for="endDate">End Date</label>
+            <div class="date-field">
+              <input
+                id="endDate"
+                class="form-control"
+                [class.error]="errorFor('endDate')"
+                formControlName="endDate"
+                [matDatepicker]="endPicker"
+                placeholder="Open-ended"
+                autocomplete="off"
+              />
+              <mat-datepicker-toggle [for]="endPicker" />
+              <mat-datepicker #endPicker />
+            </div>
+            @if (errorFor('endDate'); as error) {
+              <span class="form-error">{{ error }}</span>
+            } @else {
+              <span class="form-hint"
+                >Leave blank for open-ended. To stop using a scheme, use End Scheme.</span
+              >
+            }
+          </div>
+        </div>
+        <p class="scope-note">
+          <mat-icon>info</mat-icon>
+          HR assigns schemes to employees on the employee record. The Condition of Service is
+          recorded on the scheme; schemes are not selected or filtered automatically.
+        </p>
+      </section>
+
+      <section class="form-section" aria-labelledby="linkedTypesTitle">
+        <div class="links-header">
+          <div>
+            <h3 class="form-section-title" id="linkedTypesTitle">
+              <mat-icon>playlist_add_check</mat-icon>Leave Types
+            </h3>
+            <p class="form-section-sub">
+              The scheme uses each leave type's rules unchanged. Link dates must fall within both
+              the scheme and the leave type validity.
+            </p>
+          </div>
+          @if (editing()) {
+            <span class="spacer"></span>
+            <div class="add-type">
+              <select
+                id="leaveTypeSelector"
+                class="form-control"
+                [formControl]="selectedType"
+                aria-label="Leave type to add"
+              >
+                <option [ngValue]="null">Select a leave type…</option>
+                @for (option of selectableTypes(); track option.id) {
+                  <option [ngValue]="option.id">
+                    {{ option.description }}{{ option.isActive ? '' : ' (not yet active)' }}
+                  </option>
+                }
+              </select>
+              <button
+                class="btn btn-primary"
+                type="button"
+                (click)="addLink()"
+                [disabled]="selectedType.value === null"
+              >
+                <mat-icon>add</mat-icon>Add
+              </button>
+            </div>
+          }
+        </div>
+
+        @if (links.length === 0) {
+          <div class="empty-state compact">
+            <mat-icon>playlist_add</mat-icon>
+            <span class="empty-title">No leave types linked</span>
+            <span class="empty-desc">
+              @if (editing()) {
+                Select a leave type above and click Add.
+              } @else {
+                Click Edit to add leave types.
+              }
+            </span>
+          </div>
+        } @else {
+          <div class="data-grid links-grid" formArrayName="links">
+            <table>
+              <thead>
+                <tr>
+                  <th class="num">ID</th>
+                  <th>Leave Type</th>
+                  <th>Base Type</th>
+                  <th>Accrual (inherited)</th>
+                  <th>Carry Forward / Forfeit (inherited)</th>
+                  <th>Start Date</th>
+                  <th>End Date</th>
+                  <th>Status</th>
+                  @if (editing()) {
+                    <th class="actions-col">Action</th>
+                  }
+                </tr>
+              </thead>
+              <tbody>
+                @for (group of links.controls; track group; let index = $index) {
+                  @let typeId = group.controls.leaveTypeId.value;
+                  @let removed = group.controls.remove.value;
+                  <tr
+                    [formGroupName]="index"
+                    [class.removed]="removed"
+                    [class.row-error]="rowErrors()[index]"
+                  >
+                    <td class="num">{{ typeId }}</td>
+                    <td>
+                      <span class="cell-strong">{{
+                        option(typeId)?.description ?? 'Leave type ' + typeId
+                      }}</span>
+                      @if (rowErrors()[index]; as error) {
+                        <div class="form-error">{{ error }}</div>
+                      }
+                      @if (removed) {
+                        <div class="cell-sub removal">{{ removalNote(index) }}</div>
+                      }
+                    </td>
+                    <td>{{ baseType(typeId) }}</td>
+                    <td class="summary">{{ option(typeId)?.accrualSummary }}</td>
+                    <td class="summary">{{ option(typeId)?.forfeitSummary }}</td>
+                    @if (editing()) {
+                      <td class="date-cell">
+                        <div class="date-field">
+                          <input
+                            class="form-control"
+                            [id]="'linkStart' + index"
+                            [class.error]="linkError(index, 'startDate')"
+                            formControlName="startDate"
+                            [matDatepicker]="linkStartPicker"
+                            placeholder="dd/mm/yyyy"
+                            autocomplete="off"
+                            [attr.aria-label]="
+                              'Start date of ' + (option(typeId)?.description ?? 'leave type')
+                            "
+                          />
+                          <mat-datepicker-toggle [for]="linkStartPicker" />
+                          <mat-datepicker #linkStartPicker />
+                        </div>
+                        @if (linkError(index, 'startDate'); as error) {
+                          <span class="form-error">{{ error }}</span>
+                        }
+                      </td>
+                      <td class="date-cell">
+                        <div class="date-field">
+                          <input
+                            class="form-control"
+                            [id]="'linkEnd' + index"
+                            [class.error]="linkError(index, 'endDate')"
+                            formControlName="endDate"
+                            [matDatepicker]="linkEndPicker"
+                            placeholder="Open-ended"
+                            autocomplete="off"
+                            [attr.aria-label]="
+                              'End date of ' + (option(typeId)?.description ?? 'leave type')
+                            "
+                          />
+                          <mat-datepicker-toggle [for]="linkEndPicker" />
+                          <mat-datepicker #linkEndPicker />
+                        </div>
+                        @if (linkError(index, 'endDate'); as error) {
+                          <span class="form-error">{{ error }}</span>
+                        }
+                      </td>
+                    } @else {
+                      <td class="nowrap">
+                        {{ group.controls.startDate.value | date: 'dd/MM/yyyy' }}
+                      </td>
+                      <td class="nowrap">
+                        {{
+                          group.controls.endDate.value
+                            ? (group.controls.endDate.value | date: 'dd/MM/yyyy')
+                            : 'Open-ended'
+                        }}
+                      </td>
+                    }
+                    <td>
+                      @if (savedLink(index); as saved) {
+                        <span class="status-badge" [class]="statusClass(saved.status)">{{
+                          saved.status
+                        }}</span>
+                      } @else {
+                        <span class="status-badge status-submitted">New</span>
+                      }
+                    </td>
+                    @if (editing()) {
+                      <td class="actions-col">
+                        @if (removed) {
+                          <button class="btn btn-sm" type="button" (click)="undoRemove(index)">
+                            <mat-icon>undo</mat-icon>Undo
+                          </button>
+                        } @else {
+                          <button
+                            class="action-btn danger"
+                            type="button"
+                            title="Remove"
+                            [attr.aria-label]="
+                              'Remove ' + (option(typeId)?.description ?? 'leave type')
+                            "
+                            (click)="removeLink(index)"
+                          >
+                            <mat-icon>remove_circle_outline</mat-icon>
+                          </button>
+                        }
+                      </td>
+                    }
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        }
+      </section>
+
+      @if (editing()) {
+        <div class="form-grid cols-3 effective-row">
+          <div class="form-group">
+            <label for="effectiveDate">Effective Date</label>
+            <div id="effectiveDate" class="read-only-value">{{ today() | date: 'dd/MM/yyyy' }}</div>
+            <span class="form-hint">Recorded in the scheme history; always today.</span>
+          </div>
+        </div>
+      }
+
+      <div class="form-actions">
+        @if (scheme(); as saved) {
+          @if (saved.modifiedDate) {
+            <span class="audit-meta"
+              >Last updated{{ byUser(saved.modifiedByName, saved.modifiedBy) }} on
+              {{ saved.modifiedDate | date: 'dd/MM/yyyy HH:mm' }}</span
+            >
+          } @else {
+            <span class="audit-meta"
+              >Created{{ byUser(saved.createdByName, saved.createdBy) }} on
+              {{ saved.createdDate | date: 'dd/MM/yyyy HH:mm' }}</span
+            >
+          }
+        }
+        <span class="spacer"></span>
+        @if (scheme()) {
+          <button
+            class="btn"
+            type="button"
+            (click)="toggleHistory()"
+            [attr.aria-expanded]="history().open"
+          >
+            <mat-icon>history</mat-icon>History
+          </button>
+        }
+        @if (editing()) {
+          <button class="btn" type="button" (click)="cancel()" [disabled]="saving()">Cancel</button>
+          <button class="btn btn-primary" type="submit" [disabled]="saving()">
+            <mat-icon>save</mat-icon>{{ saving() ? 'Saving…' : 'Submit' }}
+          </button>
+        } @else if (scheme(); as saved) {
+          @if (saved.status !== 'Ended') {
+            @if (!saved.endDate || saved.endDate > saved.today) {
+              <button class="btn btn-end" type="button" (click)="endScheme()">
+                <mat-icon>event_busy</mat-icon>End Scheme
+              </button>
+            }
+            <button class="btn btn-primary" type="button" (click)="edit()">
+              <mat-icon>edit</mat-icon>Edit
+            </button>
+          }
+        }
+      </div>
+    </fieldset>
+
+    @if (history().open) {
+      <app-history-panel
+        title="Leave Scheme History"
+        subjectHeader="Leave Type"
+        [entries]="history().entries"
+        [loading]="history().loading"
+        [failed]="history().failed"
+        (closed)="toggleHistory()"
+      />
+    }
+  </form>
+}

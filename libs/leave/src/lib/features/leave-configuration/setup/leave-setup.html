@@ -1,0 +1,262 @@
+<app-error-popup [message]="saveError()" (dismissed)="saveError.set(null)" />
+
+@if (loading()) {
+  <div class="form-card loading">
+    <mat-spinner diameter="32" aria-label="Loading leave setup" />
+  </div>
+} @else if (loadFailed()) {
+  <div class="form-card">
+    <div class="empty-state">
+      <mat-icon>cloud_off</mat-icon>
+      <span class="empty-title">The leave setup could not be loaded</span>
+      <span class="empty-desc">Check that the Platinum Leave API is running, then try again.</span>
+      <button class="btn" type="button" (click)="load()">
+        <mat-icon>refresh</mat-icon>Try again
+      </button>
+    </div>
+  </div>
+} @else {
+  <form class="form-card" [formGroup]="form" (ngSubmit)="save()" novalidate>
+    <fieldset [disabled]="saving()">
+      <section class="form-section">
+        <h2 class="form-section-title">
+          <mat-icon>tune</mat-icon>General
+          <span class="spacer"></span>
+          @if (setup()?.isConfigured) {
+            <span class="status-badge status-configured">Configured</span>
+          } @else {
+            <span class="status-badge status-not-configured">Not configured</span>
+          }
+        </h2>
+        <div class="form-grid">
+          <div class="option-group toggle-group">
+            <mat-slide-toggle formControlName="enableLeave" color="primary">{{
+              labels.enableLeave
+            }}</mat-slide-toggle>
+            <span class="form-hint">When enabled, the leave module is activated.</span>
+          </div>
+
+          <div class="form-group">
+            <label for="leaveStartDate">
+              {{ labels.leaveStartDate }}
+              @if (form.controls.enableLeave.value) {
+                <span class="required">*</span>
+              }
+            </label>
+            <div class="date-field">
+              <input
+                id="leaveStartDate"
+                class="form-control"
+                [class.error]="errorFor('leaveStartDate')"
+                formControlName="leaveStartDate"
+                [matDatepicker]="startDatePicker"
+                placeholder="dd/mm/yyyy"
+                autocomplete="off"
+              />
+              <mat-datepicker-toggle [for]="startDatePicker" />
+              <mat-datepicker #startDatePicker />
+            </div>
+            @if (errorFor('leaveStartDate'); as error) {
+              <span class="form-error">{{ error }}</span>
+            } @else {
+              <span class="form-hint">
+                Leave starts accruing from this date with the final payroll run of each period. It
+                is also the opening balance take-on date.
+              </span>
+            }
+          </div>
+        </div>
+      </section>
+
+      <section class="form-section">
+        <h2 class="form-section-title">
+          <mat-icon>notifications</mat-icon>Notifications &amp; Reminders
+        </h2>
+        <div class="form-grid">
+          <div class="option-group full-width checkbox-row">
+            <mat-checkbox formControlName="sendEmailNotifications" color="primary">
+              {{ labels.sendEmailNotifications }}
+            </mat-checkbox>
+            <mat-checkbox formControlName="sendSmsNotifications" color="primary">
+              {{ labels.sendSmsNotifications }}
+            </mat-checkbox>
+            <span class="form-hint">
+              Employees are notified when leave is submitted, approved, rejected, cancelled or
+              updated, using the payslip notification details on the employee record.
+            </span>
+          </div>
+        </div>
+
+        <div class="form-grid cols-3 days-grid">
+          <div class="form-group">
+            <label for="approvalReminderAfterDays"
+              >{{ labels.approvalReminderAfterDays }} (Days)</label
+            >
+            <input
+              id="approvalReminderAfterDays"
+              class="form-control"
+              [class.error]="errorFor('approvalReminderAfterDays')"
+              type="number"
+              min="0"
+              [max]="maxDays"
+              step="1"
+              formControlName="approvalReminderAfterDays"
+            />
+            @if (errorFor('approvalReminderAfterDays'); as error) {
+              <span class="form-error">{{ error }}</span>
+            } @else {
+              <span class="form-hint"
+                >Days a leave request or adjustment may await approval before its approvers are
+                reminded by email. Leave blank for no reminders.</span
+              >
+            }
+          </div>
+
+          <div class="form-group">
+            <label for="approvalReminderRepeatDays"
+              >{{ labels.approvalReminderRepeatDays }} (Days)</label
+            >
+            <input
+              id="approvalReminderRepeatDays"
+              class="form-control"
+              [class.error]="errorFor('approvalReminderRepeatDays')"
+              type="number"
+              min="0"
+              [max]="maxDays"
+              step="1"
+              formControlName="approvalReminderRepeatDays"
+            />
+            @if (errorFor('approvalReminderRepeatDays'); as error) {
+              <span class="form-error">{{ error }}</span>
+            } @else {
+              <span class="form-hint"
+                >Days between further reminders while it is still awaiting approval. Leave blank for
+                a single reminder.</span
+              >
+            }
+          </div>
+
+          <div class="form-group">
+            <label for="escalationDurationDays"
+              >{{ labels.escalationDurationDays }} (Days) <span class="required">*</span></label
+            >
+            <input
+              id="escalationDurationDays"
+              class="form-control"
+              [class.error]="errorFor('escalationDurationDays')"
+              type="number"
+              min="0"
+              [max]="maxDays"
+              step="1"
+              formControlName="escalationDurationDays"
+            />
+            @if (errorFor('escalationDurationDays'); as error) {
+              <span class="form-error">{{ error }}</span>
+            } @else {
+              <span class="form-hint"
+                >Days an approval level may wait before the next level's approver (or the Master
+                Approver, from the last level) is notified. 0 = never.</span
+              >
+            }
+          </div>
+
+          <div class="form-group">
+            <label for="notificationForfeitLeaveDays"
+              >{{ labels.notificationForfeitLeaveDays }} (Days)</label
+            >
+            <input
+              id="notificationForfeitLeaveDays"
+              class="form-control"
+              [class.error]="errorFor('notificationForfeitLeaveDays')"
+              type="number"
+              min="0"
+              [max]="maxDays"
+              step="1"
+              formControlName="notificationForfeitLeaveDays"
+            />
+            @if (errorFor('notificationForfeitLeaveDays'); as error) {
+              <span class="form-error">{{ error }}</span>
+            } @else {
+              <span class="form-hint"
+                >Days before the forfeit date that the forfeit notification shows on the
+                dashboard.</span
+              >
+            }
+          </div>
+        </div>
+      </section>
+
+      <section class="form-section">
+        <h2 class="form-section-title"><mat-icon>event_repeat</mat-icon>Processing Rules</h2>
+        <div class="form-grid">
+          <div class="form-group">
+            <label for="priorFinancialYearProcessingMonths">
+              {{ labels.priorFinancialYearProcessingMonths }} <span class="required">*</span>
+            </label>
+            <select
+              id="priorFinancialYearProcessingMonths"
+              class="form-control"
+              formControlName="priorFinancialYearProcessingMonths"
+            >
+              @for (option of priorFinancialYearOptions; track option.months) {
+                <option [ngValue]="option.months">{{ option.label }}</option>
+              }
+            </select>
+            @if (errorFor('priorFinancialYearProcessingMonths'); as error) {
+              <span class="form-error">{{ error }}</span>
+            } @else {
+              <span class="form-hint">
+                How long after financial year end leave transactions may still be captured or
+                amended for that year.
+              </span>
+            }
+          </div>
+        </div>
+      </section>
+
+      <section class="form-section">
+        <h2 class="form-section-title"><mat-icon>admin_panel_settings</mat-icon>Permissions</h2>
+        <div class="form-grid">
+          <div class="option-group toggle-group full-width">
+            <mat-slide-toggle formControlName="allowPermissionMaintenance" color="primary">{{
+              labels.allowPermissionMaintenance
+            }}</mat-slide-toggle>
+            <span class="form-hint">
+              When on, users with the Leave Permissions permission see a Permissions tab here and
+              can grant Platinum Leave permissions to roles. Roles and users are still maintained in
+              EMS.
+            </span>
+          </div>
+        </div>
+      </section>
+
+      <div class="form-actions">
+        @if (setup(); as saved) {
+          @if (saved.modifiedDate) {
+            <span class="audit-meta"
+              >Last updated{{ byUser(saved.modifiedByName, saved.modifiedBy) }} on
+              {{ saved.modifiedDate | date: 'dd/MM/yyyy HH:mm' }}</span
+            >
+          } @else if (saved.createdDate) {
+            <span class="audit-meta"
+              >Created{{ byUser(saved.createdByName, saved.createdBy) }} on
+              {{ saved.createdDate | date: 'dd/MM/yyyy HH:mm' }}</span
+            >
+          }
+        }
+        <span class="spacer"></span>
+        <button
+          class="btn"
+          type="button"
+          (click)="discard()"
+          [disabled]="form.pristine || saving()"
+        >
+          Discard
+        </button>
+        <button class="btn btn-primary" type="submit" [disabled]="form.pristine || saving()">
+          <mat-icon>save</mat-icon>{{ saving() ? 'Saving…' : 'Save' }}
+        </button>
+      </div>
+    </fieldset>
+  </form>
+}

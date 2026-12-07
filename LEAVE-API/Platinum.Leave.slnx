@@ -1,0 +1,11 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Platinum.Leave.Api/Platinum.Leave.Api.csproj" />
+    <Project Path="src/Platinum.Leave.Application/Platinum.Leave.Application.csproj" />
+    <Project Path="src/Platinum.Leave.Domain/Platinum.Leave.Domain.csproj" />
+    <Project Path="src/Platinum.Leave.Infrastructure/Platinum.Leave.Infrastructure.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Platinum.Leave.UnitTests/Platinum.Leave.UnitTests.csproj" />
+  </Folder>
+</Solution>

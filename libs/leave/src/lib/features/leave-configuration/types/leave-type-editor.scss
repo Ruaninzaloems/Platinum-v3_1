@@ -1,0 +1,149 @@
+@use '../shared/config-form';
+
+.back-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-bottom: 12px;
+  font-size: 13px;
+  font-weight: 500;
+  color: #3b82f6;
+  text-decoration: none;
+
+  mat-icon {
+    font-size: 18px;
+    width: 18px;
+    height: 18px;
+  }
+
+  &:hover {
+    color: #2563eb;
+  }
+}
+
+.editor-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 16px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid #f1f5f9;
+}
+
+.editor-title {
+  display: flex;
+  flex-direction: column;
+
+  h2 {
+    margin: 0;
+    font-size: 18px;
+    font-weight: 700;
+    color: #0f2b46;
+  }
+}
+
+.editor-sub {
+  font-size: 12px;
+  color: #64748b;
+}
+
+h3.form-section-title {
+  font-size: 11px;
+  margin: 0 0 12px;
+}
+
+.nested {
+  margin-top: 12px;
+}
+
+.split-sections {
+  align-items: start;
+}
+
+.effective-row {
+  margin-bottom: 12px;
+}
+
+// Disabled (read-only) controls read as values rather than greyed-out inputs.
+form .form-control:disabled {
+  color: #1e293b;
+  background: #f8fafc;
+  cursor: default;
+}
+
+.rules-card {
+  .form-section-sub {
+    margin: -6px 0 0;
+  }
+}
+
+.rules-header {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+}
+
+.rules-locked {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 12px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: #fff8e1;
+  color: #92400e;
+  font-size: 12px;
+
+  mat-icon {
+    font-size: 16px;
+    width: 16px;
+    height: 16px;
+  }
+}
+
+.rules-grid {
+  margin-bottom: 0;
+  overflow-x: auto;
+
+  td,
+  th {
+    padding: 10px 12px;
+  }
+
+  .nowrap {
+    white-space: nowrap;
+  }
+}
+
+.priority {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 24px;
+  height: 24px;
+  border-radius: 12px;
+  background: #eef2ff;
+  color: #4338ca;
+  font-weight: 700;
+  font-size: 12px;
+}
+
+// Leave classification calendar colour (display only).
+.classification-display {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+  font-size: 12px;
+  color: #475569;
+}
+
+.colour-swatch {
+  width: 28px;
+  height: 16px;
+  border: 1px solid #cbd5e1;
+  border-radius: 4px;
+}

@@ -1,0 +1,165 @@
+@if (loadFailed()) {
+  <div class="ws-card ws-empty">
+    <mat-icon>cloud_off</mat-icon>
+    <span>The dashboard could not be loaded.</span>
+    <button class="btn btn-sm" type="button" (click)="load()">Try again</button>
+  </div>
+} @else if (view(); as v) {
+  <header class="ws-head">
+    <div>
+      <h1>{{ greeting() }}</h1>
+      <p>{{ v.me ? (v.myPosition ?? 'Leave overview') : 'Your user is not linked to an employee, so there is no personal leave to show.' }}</p>
+    </div>
+    <span class="spacer"></span>
+    <nav class="ws-quick" aria-label="Quick actions">
+      @if (v.capabilities.canRequestLeave) {
+        <a class="btn btn-primary" routerLink="/leave-management/my-leave/new"><mat-icon>add</mat-icon>Request Leave</a>
+        <a class="btn" routerLink="/leave-management/my-calendar"><mat-icon>calendar_month</mat-icon>My Calendar</a>
+      }
+      @if (v.capabilities.canCaptureLeave) {
+        <a class="btn" routerLink="/leave-management/capture/new"><mat-icon>edit_calendar</mat-icon>Capture Leave</a>
+      }
+      @if (v.capabilities.canAdjust) {
+        <a class="btn" routerLink="/leave-management/adjustments"><mat-icon>tune</mat-icon>Adjustments</a>
+      }
+    </nav>
+  </header>
+
+  @if (!v.processingEnabled) {
+    <div class="ws-banner ws-banner-info" role="note">
+      <mat-icon>info</mat-icon>
+      <span>Approval processing is not switched on yet. You can follow requests and their approval chain, but submitting and approving waits for the ledger integration.</span>
+    </div>
+  }
+
+  <section class="ws-stats" aria-label="Summary">
+    @if (v.me) {
+      <a class="ws-stat" routerLink="/leave-management/my-leave">
+        <span class="ws-stat-value">{{ v.myOpen.length }}</span>
+        <span class="ws-stat-label">My open transactions</span>
+      </a>
+    }
+    @if (showApprovals()) {
+      <a class="ws-stat ws-stat-accent" routerLink="/leave-management/approvals">
+        <span class="ws-stat-value">{{ v.awaitingMyActionCount }}</span>
+        <span class="ws-stat-label">Awaiting my action</span>
+      </a>
+    }
+    @if (v.capabilities.hasTeam) {
+      <a class="ws-stat" routerLink="/leave-management/approvals" [queryParams]="{ tab: 'team' }">
+        <span class="ws-stat-value">{{ v.teamSize }}</span>
+        <span class="ws-stat-label">In my team · {{ v.teamPendingCount }} pending</span>
+      </a>
+    }
+    @if (v.exceptionCount !== null) {
+      <a class="ws-stat" [class.ws-stat-warn]="v.exceptionCount > 0" routerLink="/leave-management/approvals" [queryParams]="{ tab: 'exceptions' }">
+        <span class="ws-stat-value">{{ v.exceptionCount }}</span>
+        <span class="ws-stat-label">Approval exceptions</span>
+      </a>
+    }
+  </section>
+
+  <div class="ws-grid">
+    @if (v.me) {
+      <section class="ws-card">
+        <h2 class="ws-card-title"><mat-icon>event_note</mat-icon>My leave</h2>
+        @if (v.myOpen.length === 0 && v.myRecent.length === 0) {
+          <p class="ws-muted">You have no leave transactions yet.</p>
+        }
+        <ul class="ws-list">
+          @for (item of v.myOpen.concat(v.myRecent); track item.documentNumber) {
+            <li>
+              <a class="ws-row" [routerLink]="link(item)">
+                <span class="ws-swatch" [style.background]="item.leaveTypeColor ?? '#94a3b8'"></span>
+                <span class="ws-row-main">
+                  <span class="ws-row-title">{{ item.leaveType }} · {{ period(item) }}</span>
+                  <span class="ws-row-sub">{{ item.documentNumber }} · {{ typeShort[item.transactionType] }} · {{ item.lineCount != null ? item.lineCount + (item.lineCount === 1 ? ' row' : ' rows') : units(item.units, item.unit) }}</span>
+                  @if (item.progress.currentPositions.length) {
+                    <span class="ws-row-sub">Now with {{ holding(item.progress.currentPositions[0]) }}</span>
+                  }
+                </span>
+                <span class="ws-pill" [class]="toneClass(item.progress.tone)">{{ item.progress.stage }}</span>
+              </a>
+            </li>
+          }
+        </ul>
+      </section>
+
+      <section class="ws-card">
+        <h2 class="ws-card-title"><mat-icon>account_balance_wallet</mat-icon>My balances</h2>
+        @if (v.balances.length === 0) {
+          <p class="ws-muted">No leave types are assigned to you yet.</p>
+        }
+        @for (w of forfeitWarnings(); track $index) {
+          <div class="ws-banner ws-banner-warn" role="note">
+            <mat-icon>hourglass_bottom</mat-icon>
+            <span>
+              {{ w.leaveType }}: {{ units(w.units, w.balanceUnit) }}
+              {{ w.isExpiry ? 'carried forward' : '' }} will be forfeited on {{ date(w.forfeitDate) }} unless taken before then.
+            </span>
+          </div>
+        }
+        <ul class="ws-balances">
+          @for (b of v.balances; track b.leaveTypeId) {
+            <li>
+              <span class="ws-balance-name">{{ b.leaveType }}</span>
+              <span class="ws-balance-value">{{ units(b.available, b.unit) }}</span>
+              <span class="ws-balance-sub">available{{ b.pending ? ' · ' + units(b.pending, b.unit) + ' pending' : '' }}</span>
+            </li>
+          }
+        </ul>
+      </section>
+    }
+
+    @if (showApprovals()) {
+      <section class="ws-card">
+        <h2 class="ws-card-title">
+          <mat-icon>approval</mat-icon>Awaiting my action
+          <span class="spacer"></span>
+          <a class="btn btn-sm" routerLink="/leave-management/approvals">My Approvals</a>
+        </h2>
+        @if (v.awaitingMyAction.length === 0) {
+          <p class="ws-muted">Nothing is waiting for you.</p>
+        }
+        <ul class="ws-list">
+          @for (item of v.awaitingMyAction; track item.documentNumber) {
+            <li>
+              <a class="ws-row" [routerLink]="link(item)">
+                <span class="ws-row-main">
+                  <span class="ws-row-title">{{ item.employee.name }} · {{ item.leaveType }}</span>
+                  <span class="ws-row-sub">{{ item.documentNumber }} · {{ period(item) }} · {{ item.progress.currentLevelLabel }}</span>
+                </span>
+                <span class="ws-pill" [class]="toneClass(item.progress.tone)">{{ typeShort[item.transactionType] }}</span>
+              </a>
+            </li>
+          }
+        </ul>
+      </section>
+    }
+
+    @if (v.capabilities.hasTeam) {
+      <section class="ws-card">
+        <h2 class="ws-card-title"><mat-icon>groups</mat-icon>My team: next 30 days</h2>
+        @if (v.teamUpcoming.length === 0) {
+          <p class="ws-muted">No approved or pending leave in your team in the next 30 days.</p>
+        }
+        <ul class="ws-list">
+          @for (item of v.teamUpcoming; track item.documentNumber) {
+            <li>
+              <a class="ws-row" [routerLink]="link(item)">
+                <span class="ws-swatch" [style.background]="item.leaveTypeColor ?? '#94a3b8'"></span>
+                <span class="ws-row-main">
+                  <span class="ws-row-title">{{ item.employee.name }}</span>
+                  <span class="ws-row-sub">{{ item.leaveType }} · {{ period(item) }}</span>
+                </span>
+                <span class="ws-pill" [class]="toneClass(item.progress.tone)">{{ item.status === 'Approved' ? 'Approved' : 'Pending' }}</span>
+              </a>
+            </li>
+          }
+        </ul>
+      </section>
+    }
+  </div>
+} @else {
+  <div class="ws-card ws-empty"><mat-spinner diameter="28" aria-label="Loading the dashboard" /></div>
+}

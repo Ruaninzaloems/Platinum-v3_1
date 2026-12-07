@@ -1,0 +1,311 @@
+<div class="toolbar">
+  <div class="toolbar-search">
+    <input
+      id="publicHolidaySearch"
+      type="search"
+      placeholder="Search public holidays…"
+      aria-label="Search public holidays"
+      [value]="search()"
+      (input)="onSearch($event)"
+    />
+  </div>
+  <div class="year-picker" role="group" aria-label="Year">
+    <button
+      class="action-btn"
+      type="button"
+      title="Previous year"
+      aria-label="Previous year"
+      [disabled]="year() <= minYear"
+      (click)="changeYear(-1)"
+    >
+      <mat-icon>chevron_left</mat-icon>
+    </button>
+    <input
+      id="holidayYear"
+      class="form-control"
+      type="number"
+      [min]="minYear"
+      [max]="maxYear"
+      aria-label="Year"
+      [value]="year()"
+      (change)="onYearInput($event)"
+    />
+    <button
+      class="action-btn"
+      type="button"
+      title="Next year"
+      aria-label="Next year"
+      [disabled]="year() >= maxYear"
+      (click)="changeYear(1)"
+    >
+      <mat-icon>chevron_right</mat-icon>
+    </button>
+  </div>
+  <div class="view-toggle" role="group" aria-label="View">
+    <button
+      class="btn btn-sm"
+      type="button"
+      [class.active]="view() === 'year'"
+      [attr.aria-pressed]="view() === 'year'"
+      (click)="setView('year')"
+    >
+      Holidays in {{ year() }}
+    </button>
+    <button
+      class="btn btn-sm"
+      type="button"
+      [class.active]="view() === 'all'"
+      [attr.aria-pressed]="view() === 'all'"
+      (click)="setView('all')"
+    >
+      All records
+    </button>
+  </div>
+  <span class="spacer"></span>
+  <button
+    class="btn"
+    type="button"
+    [disabled]="loading() || exporting() !== null"
+    (click)="export('xlsx')"
+  >
+    <mat-icon>table_view</mat-icon>{{ exporting() === 'xlsx' ? 'Exporting…' : 'Export Excel' }}
+  </button>
+  <button
+    class="btn"
+    type="button"
+    [disabled]="loading() || exporting() !== null"
+    (click)="export('pdf')"
+  >
+    <mat-icon>picture_as_pdf</mat-icon>{{ exporting() === 'pdf' ? 'Exporting…' : 'Export PDF' }}
+  </button>
+  <a class="btn btn-primary" routerLink="new"><mat-icon>add</mat-icon>Add Public Holiday</a>
+</div>
+
+@if (needsCorrection() > 0) {
+  <p class="correction-note" role="status">
+    <mat-icon>report_problem</mat-icon>
+    {{ needsCorrection() }} {{ needsCorrection() === 1 ? 'record has' : 'records have' }} a year
+    range that needs correction and never {{ needsCorrection() === 1 ? 'applies' : 'apply' }}. See
+    All records.
+  </p>
+}
+
+@if (loading()) {
+  <div class="form-card loading">
+    <mat-spinner diameter="32" aria-label="Loading public holidays" />
+  </div>
+} @else if (loadFailed()) {
+  <div class="form-card">
+    <div class="empty-state">
+      <mat-icon>cloud_off</mat-icon>
+      <span class="empty-title">The public holidays could not be loaded</span>
+      <span class="empty-desc">Check that the Platinum Leave API is running, then try again.</span>
+      <button class="btn" type="button" (click)="load()">
+        <mat-icon>refresh</mat-icon>Try again
+      </button>
+    </div>
+  </div>
+} @else if (view() === 'year') {
+  @if (yearRows().length === 0) {
+    <div class="form-card">
+      <div class="empty-state">
+        <mat-icon>{{ search() ? 'search_off' : 'event_busy' }}</mat-icon>
+        @if (search()) {
+          <span class="empty-title">No public holidays in {{ year() }} match “{{ search() }}”</span>
+        } @else {
+          <span class="empty-title">No public holidays apply in {{ year() }}</span>
+          <span class="empty-desc"
+            >Moving holidays such as Good Friday are captured separately for each year.</span
+          >
+        }
+      </div>
+    </div>
+  } @else {
+    <div class="data-grid">
+      <table>
+        <thead>
+          <tr>
+            <th>Date</th>
+            <th>Public Holiday</th>
+            <th>Applies</th>
+            <th>Last Changed</th>
+            <th class="actions-col">Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (
+            row of yearRows();
+            track row.kind +
+              row.date +
+              (row.kind === 'configured' ? row.item.id : row.observed.sourceHolidayId)
+          ) {
+            @if (row.kind === 'configured') {
+              <tr class="clickable" (click)="open(row.item.id)">
+                <td class="nowrap">
+                  <span class="cell-strong">{{ formatIso(row.date) }}</span>
+                  <div class="cell-sub">{{ weekdayOf(row.date) }}</div>
+                </td>
+                <td>
+                  <span class="cell-strong">{{ row.item.description }}</span>
+                  <div class="cell-sub">{{ dayMonth(row.item.month, row.item.day) }}</div>
+                </td>
+                <td>{{ row.item.applicability }}</td>
+                <td class="nowrap">
+                  {{ row.item.lastChanged | date: 'dd/MM/yyyy' }}
+                  <div class="cell-sub">
+                    {{ row.item.lastChangedByName ?? 'User ' + row.item.lastChangedBy }}
+                  </div>
+                </td>
+                <td class="actions-col" (click)="$event.stopPropagation()">
+                  <span class="action-bar">
+                    <button
+                      class="action-btn info"
+                      type="button"
+                      title="View"
+                      [attr.aria-label]="'View ' + row.item.description"
+                      (click)="open(row.item.id)"
+                    >
+                      <mat-icon>visibility</mat-icon>
+                    </button>
+                    <button
+                      class="action-btn primary"
+                      type="button"
+                      title="Edit"
+                      [attr.aria-label]="'Edit ' + row.item.description"
+                      (click)="open(row.item.id, true)"
+                    >
+                      <mat-icon>edit</mat-icon>
+                    </button>
+                  </span>
+                </td>
+              </tr>
+            } @else {
+              <tr class="observed-row">
+                <td class="nowrap">
+                  <span class="cell-strong">{{ formatIso(row.date) }}</span>
+                  <div class="cell-sub">{{ weekdayOf(row.date) }}</div>
+                </td>
+                <td>
+                  <span class="status-badge status-pending">Observed Monday</span>
+                  <div class="cell-sub">
+                    For {{ row.observed.sourceDescription }} on Sunday
+                    {{ formatIso(row.observed.sourceDate) }}
+                  </div>
+                  @if (row.observed.alsoConfigured.length) {
+                    <div class="cell-sub">
+                      Also {{ row.observed.alsoConfigured.join(', ') }}: counted once.
+                    </div>
+                  }
+                </td>
+                <td>Automatic</td>
+                <td class="cell-sub">Derived, not a record</td>
+                <td class="actions-col"></td>
+              </tr>
+            }
+          }
+        </tbody>
+      </table>
+    </div>
+    <p class="result-count">
+      {{ distinctDates() }} public holiday {{ distinctDates() === 1 ? 'date' : 'dates' }} in
+      {{ year() }}. Observed Mondays are added automatically when a holiday falls on a Sunday.
+    </p>
+  }
+} @else {
+  @if (allRecords().length === 0) {
+    <div class="form-card">
+      <div class="empty-state">
+        <mat-icon>{{ data()?.records?.length ? 'search_off' : 'event' }}</mat-icon>
+        @if (data()?.records?.length) {
+          <span class="empty-title">No public holidays match “{{ search() }}”</span>
+        } @else {
+          <span class="empty-title">No public holidays yet</span>
+          <a class="btn btn-primary" routerLink="new"><mat-icon>add</mat-icon>Add Public Holiday</a>
+        }
+      </div>
+    </div>
+  } @else {
+    <div class="data-grid">
+      <table>
+        <thead>
+          <tr>
+            <th>Public Holiday</th>
+            <th>Day / Month</th>
+            <th>Applies</th>
+            <th>Date in {{ year() }}</th>
+            <th>Status</th>
+            <th>Last Changed</th>
+            <th class="actions-col">Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (item of allRecords(); track item.id) {
+            <tr class="clickable" [class.row-error]="item.rangeIssue" (click)="open(item.id)">
+              <td>
+                <span class="cell-strong">{{ item.description }}</span>
+                <div class="cell-sub">ID {{ item.id }}</div>
+              </td>
+              <td class="nowrap">{{ dayMonth(item.month, item.day) }}</td>
+              <td>
+                {{ item.applicability }}
+                @if (item.rangeIssue) {
+                  <div class="form-error">{{ item.rangeIssue }}</div>
+                }
+              </td>
+              <td class="nowrap">
+                @if (item.dateInYear) {
+                  {{ formatIso(item.dateInYear) }}
+                  <div class="cell-sub">{{ weekdayOf(item.dateInYear) }}</div>
+                } @else {
+                  <span class="cell-sub">Not in {{ year() }}</span>
+                }
+              </td>
+              <td>
+                <span
+                  class="status-badge"
+                  [class]="item.enabled ? 'status-active' : 'status-draft'"
+                  >{{ item.enabled ? 'Enabled' : 'Disabled' }}</span
+                >
+                @if (item.rangeIssue) {
+                  <span class="status-badge status-rejected">Needs correction</span>
+                }
+              </td>
+              <td class="nowrap">
+                {{ item.lastChanged | date: 'dd/MM/yyyy' }}
+                <div class="cell-sub">
+                  {{ item.lastChangedByName ?? 'User ' + item.lastChangedBy }}
+                </div>
+              </td>
+              <td class="actions-col" (click)="$event.stopPropagation()">
+                <span class="action-bar">
+                  <button
+                    class="action-btn info"
+                    type="button"
+                    title="View"
+                    [attr.aria-label]="'View ' + item.description"
+                    (click)="open(item.id)"
+                  >
+                    <mat-icon>visibility</mat-icon>
+                  </button>
+                  <button
+                    class="action-btn primary"
+                    type="button"
+                    title="Edit"
+                    [attr.aria-label]="'Edit ' + item.description"
+                    (click)="open(item.id, true)"
+                  >
+                    <mat-icon>edit</mat-icon>
+                  </button>
+                </span>
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+    <p class="result-count">
+      Showing {{ allRecords().length }} of {{ data()?.records?.length }} records, including disabled
+      ones.
+    </p>
+  }
+}

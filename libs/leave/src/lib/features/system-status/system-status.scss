@@ -1,0 +1,25 @@
+mat-card {
+  max-width: 640px;
+}
+
+dl {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 8px 16px;
+}
+
+dt {
+  font-weight: 500;
+}
+
+dd {
+  margin: 0;
+}
+
+.ok {
+  color: var(--mat-sys-primary);
+}
+
+.failed {
+  color: var(--mat-sys-error);
+}

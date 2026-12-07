@@ -1,0 +1,39 @@
+@use 'common';
+
+:host {
+  display: block;
+}
+
+h2.form-section-title {
+  margin-bottom: 12px;
+}
+
+.levels-select {
+  width: auto;
+}
+
+.setup-link {
+  margin-left: 8px;
+  font-size: 12px;
+  color: #3b82f6;
+  text-decoration: none;
+}
+
+// An active default workflow of a type that does not use the Configured method.
+.unused-hint {
+  margin-top: 4px;
+  font-size: 11px;
+  color: #92400e;
+}
+
+.methods-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+
+  .form-hint {
+    font-size: 12px;
+    color: #64748b;
+  }
+}

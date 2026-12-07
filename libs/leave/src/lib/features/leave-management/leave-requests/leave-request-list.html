@@ -1,0 +1,124 @@
+<header class="lr-head">
+  <div class="lr-head-text">
+    <h1>{{ mode === 'hr' ? 'Leave Requests' : 'My Leave Requests' }}</h1>
+    <p>{{ mode === 'hr' ? 'Capture and manage employee leave applications' : 'Request and follow up your own leave' }}</p>
+  </div>
+  <span class="spacer"></span>
+  <a class="btn btn-primary" routerLink="new"><mat-icon>add</mat-icon>{{ mode === 'hr' ? 'Add Leave Request' : 'Request Leave' }}</a>
+</header>
+
+<div class="lr-filters">
+  <input
+    class="form-control lr-search"
+    type="search"
+    [placeholder]="mode === 'hr' ? 'Search employee, document no. or leave type' : 'Search document no. or leave type'"
+    aria-label="Search leave requests"
+    [ngModel]="search()"
+    (ngModelChange)="search.set($event)"
+  />
+  <select class="form-control lr-filter" aria-label="Filter by status" [ngModel]="status()" (ngModelChange)="status.set($event)">
+    <option value="">All Statuses</option>
+    @for (s of statuses; track s) {
+      <option [value]="s">{{ statusLabels[s] }}</option>
+    }
+  </select>
+  <div class="lr-date">
+    <input
+      class="form-control"
+      placeholder="From dd/mm/yyyy"
+      aria-label="From date"
+      [matDatepicker]="fromPicker"
+      [ngModel]="from()"
+      (ngModelChange)="from.set($event)"
+    />
+    <mat-datepicker-toggle [for]="fromPicker" />
+    <mat-datepicker #fromPicker />
+  </div>
+  <div class="lr-date">
+    <input
+      class="form-control"
+      placeholder="To dd/mm/yyyy"
+      aria-label="To date"
+      [matDatepicker]="toPicker"
+      [ngModel]="to()"
+      (ngModelChange)="to.set($event)"
+    />
+    <mat-datepicker-toggle [for]="toPicker" />
+    <mat-datepicker #toPicker />
+  </div>
+  @if (filtering()) {
+    <button class="btn btn-sm" type="button" (click)="clearFilters()">Clear</button>
+  }
+</div>
+
+<div class="lr-card lr-table-card">
+  @if (loading()) {
+    <div class="lr-empty"><mat-spinner diameter="28" aria-label="Loading leave requests" /></div>
+  } @else if (loadFailed(); as message) {
+    <div class="lr-empty">
+      <mat-icon>cloud_off</mat-icon>
+      <span class="lr-empty-title">The leave requests could not be loaded</span>
+      <span>{{ message }}</span>
+      <button class="btn btn-sm" type="button" (click)="load()"><mat-icon>refresh</mat-icon>Try again</button>
+    </div>
+  } @else if (filtered().length === 0) {
+    <div class="lr-empty">
+      <mat-icon>{{ filtering() ? 'search_off' : 'event_note' }}</mat-icon>
+      <span class="lr-empty-title">{{ filtering() ? 'No leave requests match the filters' : 'No leave requests yet' }}</span>
+    </div>
+  } @else {
+    <table class="lr-table">
+      <thead>
+        <tr>
+          @if (mode === 'hr') {
+            <th>Employee</th>
+          }
+          <th>Leave Type</th>
+          <th>Start</th>
+          <th>End</th>
+          <th class="num">Days</th>
+          <th>Status</th>
+          <th>Doc No.</th>
+          <th>Captured</th>
+          <th class="actions">Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (item of filtered(); track item.id) {
+          <tr (click)="open(item)">
+            @if (mode === 'hr') {
+              <td>
+                <div class="lr-strong">{{ item.employeeName }}</div>
+                <div class="lr-sub">{{ item.employeeId }} | {{ item.empCode ?? '—' }}</div>
+              </td>
+            }
+            <td>
+              <span class="lr-chip" [style.--chip]="item.leaveTypeColor ?? '#64748b'">{{ item.leaveType }}</span>
+            </td>
+            <td>{{ date(item.startDate) }}</td>
+            <td>{{ date(item.endDate) }}</td>
+            <td class="num">
+              {{ days(item.totalUnits) }}
+              @if (item.balanceUnit === 'Hours') {
+                <span class="lr-sub">hrs</span>
+              }
+            </td>
+            <td><span class="status-badge" [class]="statusClasses[item.status]">{{ statusLabels[item.status] }}</span></td>
+            <td>
+              LR-{{ item.id }}
+              @if (item.manualDocumentNumber) {
+                <div class="lr-sub">{{ item.manualDocumentNumber }}</div>
+              }
+            </td>
+            <td>{{ item.createdDate | date: 'dd/MM/yyyy' }}</td>
+            <td class="actions">
+              <button class="lr-icon-btn" type="button" aria-label="View leave request" (click)="$event.stopPropagation(); open(item)">
+                <mat-icon>visibility</mat-icon>
+              </button>
+            </td>
+          </tr>
+        }
+      </tbody>
+    </table>
+  }
+</div>

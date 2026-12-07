@@ -1,0 +1,108 @@
+<div class="toolbar">
+  <div class="toolbar-search">
+    <input
+      id="leaveSchemeSearch"
+      type="search"
+      placeholder="Search leave schemes by description or condition of service…"
+      aria-label="Search leave schemes"
+      [value]="search()"
+      (input)="onSearch($event)"
+    />
+  </div>
+  <span class="spacer"></span>
+  <a class="btn btn-primary" routerLink="new"><mat-icon>add</mat-icon>Add Leave Scheme</a>
+</div>
+
+@if (loading()) {
+  <div class="form-card loading">
+    <mat-spinner diameter="32" aria-label="Loading leave schemes" />
+  </div>
+} @else if (loadFailed()) {
+  <div class="form-card">
+    <div class="empty-state">
+      <mat-icon>cloud_off</mat-icon>
+      <span class="empty-title">The leave schemes could not be loaded</span>
+      <span class="empty-desc">Check that the Platinum Leave API is running, then try again.</span>
+      <button class="btn" type="button" (click)="load()">
+        <mat-icon>refresh</mat-icon>Try again
+      </button>
+    </div>
+  </div>
+} @else if (filtered().length === 0) {
+  <div class="form-card">
+    <div class="empty-state">
+      <mat-icon>{{ items().length ? 'search_off' : 'folder_shared' }}</mat-icon>
+      @if (items().length) {
+        <span class="empty-title">No leave schemes match “{{ search() }}”</span>
+        <span class="empty-desc">Try a different description.</span>
+      } @else {
+        <span class="empty-title">No leave schemes yet</span>
+        <span class="empty-desc">Create a scheme and select the leave types it contains.</span>
+        <a class="btn btn-primary" routerLink="new"><mat-icon>add</mat-icon>Add Leave Scheme</a>
+      }
+    </div>
+  </div>
+} @else {
+  <div class="data-grid">
+    <table>
+      <thead>
+        <tr>
+          <th>Leave Scheme</th>
+          <th>Condition of Service</th>
+          <th class="num">Leave Types in Effect</th>
+          <th>Period</th>
+          <th>Status</th>
+          <th class="actions-col">Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (item of filtered(); track item.id) {
+          <tr class="clickable" (click)="open(item)">
+            <td>
+              <span class="cell-strong">{{ item.description }}</span>
+              <div class="cell-sub">
+                {{ item.linkCount }} leave type {{ item.linkCount === 1 ? 'link' : 'links' }} in
+                total
+              </div>
+            </td>
+            <td>{{ item.conditionOfService ?? '—' }}</td>
+            <td class="num">{{ item.currentLeaveTypeCount }}</td>
+            <td>
+              {{ item.startDate | date: 'dd/MM/yyyy' }} –
+              {{ item.endDate ? (item.endDate | date: 'dd/MM/yyyy') : 'Open-ended' }}
+            </td>
+            <td>
+              <span class="status-badge" [class]="statusClass(item.status)">{{ item.status }}</span>
+            </td>
+            <td class="actions-col" (click)="$event.stopPropagation()">
+              <span class="action-bar">
+                <button
+                  class="action-btn info"
+                  type="button"
+                  title="View"
+                  [attr.aria-label]="'View ' + item.description"
+                  (click)="open(item)"
+                >
+                  <mat-icon>visibility</mat-icon>
+                </button>
+                <button
+                  class="action-btn primary"
+                  type="button"
+                  title="Edit"
+                  [attr.aria-label]="'Edit ' + item.description"
+                  (click)="open(item, true)"
+                >
+                  <mat-icon>edit</mat-icon>
+                </button>
+              </span>
+            </td>
+          </tr>
+        }
+      </tbody>
+    </table>
+  </div>
+  <p class="result-count">
+    Showing {{ filtered().length }} of {{ items().length }} leave
+    {{ items().length === 1 ? 'scheme' : 'schemes' }}
+  </p>
+}

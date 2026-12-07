@@ -1,0 +1,248 @@
+<div class="form-card">
+  <div class="editor-header">
+    <div class="editor-title">
+      <h2>Bulk Upload</h2>
+      <span class="editor-sub">Leave requests, opening balances, adjustments and encashments from Excel</span>
+    </div>
+  </div>
+
+  <nav class="ws-tabs" role="tablist" aria-label="Bulk upload">
+    <button type="button" role="tab" class="ws-tab" [class.active]="view() === 'upload'" [attr.aria-selected]="view() === 'upload'" (click)="showView('upload')">
+      Upload a file
+    </button>
+    <button type="button" role="tab" class="ws-tab" [class.active]="view() === 'batches'" [attr.aria-selected]="view() === 'batches'" (click)="showView('batches')">
+      Uploaded batches
+    </button>
+    @if (mayConvertBalances()) {
+      <button type="button" role="tab" class="ws-tab" [class.active]="view() === 'legacy'" [attr.aria-selected]="view() === 'legacy'" (click)="showView('legacy')">
+        Legacy opening balances
+      </button>
+    }
+  </nav>
+
+  @if (view() === 'legacy') {
+    <app-legacy-opening-balances />
+  } @else if (view() === 'batches') {
+    @if (batchesFailed()) {
+      <div class="form-banner-error" role="alert">
+        The uploaded batches could not be loaded. <button class="btn btn-sm" type="button" (click)="loadBatches()">Try again</button>
+      </div>
+    } @else if (batches() === null) {
+      <p class="form-hint">Loading…</p>
+    } @else if (batches()!.length === 0) {
+      <p class="form-hint">No bulk uploads yet. Batches you upload, and batches of the types you may upload, are listed here.</p>
+    } @else {
+      <p class="form-hint">
+        A batch is approved, declined or cancelled as a whole. Open a batch to see every transaction in it and its approval
+        history; the person who uploaded it can cancel it there until it is approved.
+      </p>
+      <div class="data-grid">
+        <table>
+          <thead>
+            <tr>
+              <th>Batch</th>
+              <th>Contents</th>
+              <th>File</th>
+              <th>Rows</th>
+              <th>Uploaded</th>
+              <th>Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (item of batches(); track item.batch.id) {
+              <tr>
+                <td class="cell-strong">
+                  <a [routerLink]="['/leave-management/transactions', 'BulkUpload', item.batch.id]">{{ item.batch.documentNumber }}</a>
+                </td>
+                <td>{{ labels[uploadTypeOf(item)] }}</td>
+                <td>{{ item.batch.fileName }}</td>
+                <td>
+                  {{ item.batch.lineCount }}
+                  <div class="cell-sub">{{ item.batch.employee.name }}</div>
+                </td>
+                <td>
+                  {{ item.uploadedByMe ? 'You' : (item.uploadedBy ?? '—') }}
+                  <div class="cell-sub">{{ item.batch.submittedDate | date: 'dd/MM/yyyy HH:mm' }}</div>
+                </td>
+                <td>
+                  <span class="ws-pill" [class]="toneClass(item.batch.progress.tone)">{{ item.batch.progress.stage }}</span>
+                  @if (item.canCancel) {
+                    <div class="cell-sub">
+                      <a [routerLink]="['/leave-management/transactions', 'BulkUpload', item.batch.id]">Open to cancel</a>
+                    </div>
+                  }
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    }
+  } @else if (types(); as allowed) {
+    @if (typesError(); as message) {
+      <div class="form-banner-error" role="alert">{{ message }}</div>
+    } @else if (allowed.length === 0) {
+      <p class="form-hint">You do not have permission to upload any transaction type.</p>
+    } @else {
+      <div class="form-group type-picker">
+        <label for="uploadType">Leave transaction type</label>
+        <select id="uploadType" class="form-control" [disabled]="busy() !== null" (change)="onType($event)">
+          @for (t of allowed; track t) {
+            <option [value]="t" [selected]="type() === t">{{ labels[t] }}</option>
+          }
+        </select>
+      </div>
+
+      @if (type(); as current) {
+        <ol class="steps">
+          <li>
+            <div>
+              <span class="step-title">Download the {{ labels[current] }} template</span>
+              <span class="form-hint">
+                @switch (current) {
+                  @case ('LeaveRequest') {
+                    One row per leave request: Employee ID, Leave Type ID, Start and End Date, half days and a Reason for Leave ID. The
+                    reference sheets list the employees, Leave Types and reasons.
+                  }
+                  @case ('OpeningBalance') {
+                    One row per employee and Leave Type Rule (deduction priority) with the balance in days or hours. Effective Date
+                    may be left blank: it defaults to the Leave Start Date.
+                  }
+                  @case ('Encashment') {
+                    One row per encashment: the Leave Type Rule, the days to encash (a positive number), the Effective Date and a
+                    Reason.
+                  }
+                  @default {
+                    One row per adjustment: the Leave Type Rule, the units (positive adds, negative deducts), the Effective Date and a
+                    Reason.
+                  }
+                }
+              </span>
+            </div>
+            <button class="btn" type="button" [disabled]="busy()" (click)="downloadTemplate()">
+              <mat-icon>download</mat-icon>{{ busy() === 'template' ? 'Preparing…' : 'Download template' }}
+            </button>
+          </li>
+          <li>
+            <div>
+              <span class="step-title">Upload the completed file and check it</span>
+              <span class="form-hint"
+                >Nothing is saved yet. Every row is checked as on the capture page (entitlement, dates, overlaps, balances,
+                Leave Type rules), and rows of the file are checked against each other.</span
+              >
+            </div>
+            <div class="upload">
+              @for (key of [current]; track key) {
+                <input
+                  id="uploadFile"
+                  type="file"
+                  accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+                  aria-label="Completed template"
+                  (change)="chooseFile($event)"
+                />
+              }
+              <button class="btn btn-primary" type="button" [disabled]="!file() || busy()" (click)="check()">
+                <mat-icon>fact_check</mat-icon>{{ busy() === 'check' ? 'Checking…' : 'Check file' }}
+              </button>
+            </div>
+          </li>
+        </ol>
+
+        <app-error-popup [message]="error()" [title]="errorTitle()" (dismissed)="error.set(null)" />
+
+        @if (result(); as done) {
+          <div class="notice-success" role="status">
+            <mat-icon>check_circle</mat-icon>
+            <span>
+              Batch <strong>BU-{{ done.uploadBatchId }}</strong> with {{ plural(done.imported, 'row') }}
+              {{ done.approvedAutomatically ? 'was approved and posted at once (you hold every approval level).' : 'was submitted for approval as a whole.' }}
+              <a [routerLink]="['/leave-management/transactions', 'BulkUpload', done.uploadBatchId]">Open the batch</a>
+            </span>
+          </div>
+        }
+
+        @if (preview(); as checked) {
+          <section class="form-section">
+            <div class="summary">
+              <span class="status-badge status-active">{{ checked.ready }} ready</span>
+              <span class="status-badge status-rejected">{{ checked.errors }} with errors</span>
+              <span class="spacer"></span>
+              @if (hasProblems()) {
+                <button class="btn" type="button" [disabled]="!file() || busy()" (click)="downloadProblems()">
+                  <mat-icon>download</mat-icon>{{ busy() === 'problems' ? 'Preparing…' : 'Download errors' }}
+                </button>
+              }
+              <label class="only-problems">
+                <input type="checkbox" [checked]="onlyProblems()" (change)="toggleProblems($event)" />
+                Only errors and warnings
+              </label>
+            </div>
+
+            <div class="data-grid">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Row</th>
+                    <th>Employee</th>
+                    <th>Transaction</th>
+                    <th>Status</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (row of rows(); track row.rowNumber) {
+                    <tr>
+                      <td>{{ row.rowNumber }}</td>
+                      <td>
+                        {{ row.employeeName ?? '—' }}
+                        @if (row.employeeId) {
+                          <div class="cell-sub">ID {{ row.employeeId }}</div>
+                        }
+                      </td>
+                      <td>{{ row.description ?? '—' }}</td>
+                      <td>
+                        <span class="status-badge" [class]="statusClass(row)">{{ row.status === 'Ready' && row.warnings.length ? 'Ready, with warnings' : row.status }}</span>
+                        @for (message of row.errors; track $index) {
+                          <div class="message">{{ message }}</div>
+                        }
+                        @for (warning of row.warnings; track $index) {
+                          <div class="cell-sub">{{ warning }}</div>
+                        }
+                      </td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+
+            @if (checked.errors > 0) {
+              <div class="form-banner-error" role="alert">
+                A bulk upload is approved as a whole, so a file with errors cannot be imported. Correct the
+                {{ plural(checked.errors, 'row') }} marked in red and check the file again.
+              </div>
+            } @else {
+              <div class="form-group batch-comment">
+                <label for="batchComment">Note for the approvers (optional)</label>
+                <textarea id="batchComment" class="form-control" rows="2" maxlength="500" [value]="comment()" (input)="onComment($event)"></textarea>
+              </div>
+            }
+
+            @if (operationId(); as id) {
+              <app-operation-progress [operationId]="id" title="Submitting the file" />
+            }
+
+            <div class="form-actions">
+              <span class="form-hint">The whole file becomes one batch, submitted for approval now and approved or declined together.</span>
+              <span class="spacer"></span>
+              <button class="btn btn-primary" type="button" [disabled]="checked.ready === 0 || checked.errors > 0 || busy()" (click)="import()">
+                <mat-icon>send</mat-icon>
+                {{ busy() === 'import' ? 'Submitting…' : 'Submit ' + plural(checked.ready, 'row') + ' for approval' }}
+              </button>
+            </div>
+          </section>
+        }
+      }
+    }
+  } @else {
+    <p class="form-hint">Loading…</p>
+  }
+</div>

@@ -1,0 +1,26 @@
+.loading {
+  display: flex;
+  justify-content: center;
+  padding: 48px 24px;
+}
+
+.master-field {
+  max-width: 640px;
+}
+
+.form-hint {
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--text-secondary);
+}
+
+.master-history {
+  margin: 6px 0 0;
+  padding-left: 18px;
+  font-size: 12px;
+  color: #475569;
+}
+
+.methods-card {
+  margin-top: 12px;
+}
