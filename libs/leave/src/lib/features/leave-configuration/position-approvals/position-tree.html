@@ -1,4 +1,4 @@
-<a class="back-link" routerLink="/configuration/approvals/positions"><mat-icon>arrow_back</mat-icon>Position Approvals</a>
+<a class="back-link" routerLink="/leave/configuration/approvals/positions"><mat-icon>arrow_back</mat-icon>Position Approvals</a>
 
 @if (loading()) {
   <div class="form-card loading"><mat-spinner diameter="32" aria-label="Loading the approval tree" /></div>
@@ -90,7 +90,7 @@
             } @else {
               <span class="caret-space"></span>
             }
-            <a class="name" [routerLink]="['/configuration/approvals/positions', row.node.position.id]">{{
+            <a class="name" [routerLink]="['/leave/configuration/approvals/positions', row.node.position.id]">{{
               row.node.position.description
             }}</a>
             <span class="pid">{{ row.node.position.id }}</span>

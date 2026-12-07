@@ -88,7 +88,7 @@ export class LeaveRequestEditorPage {
   protected readonly exclusionLabels = EXCLUSION_LABELS;
   protected readonly date = formatIsoDate;
   protected readonly units = formatUnits;
-  protected readonly listLink = this.mode === 'hr' ? '/leave-management/capture' : '/leave-management/my-leave';
+  protected readonly listLink = this.mode === 'hr' ? '/leave/leave-management/capture' : '/leave/leave-management/my-leave';
   protected readonly pageTitle = this.mode === 'hr' ? 'Capture Leave (HR)' : 'Request Leave (Self-Service)';
 
   protected readonly loading = signal(true);

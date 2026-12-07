@@ -228,7 +228,7 @@ export class ApprovalWorkflowEditorPage {
     const request = this.request();
     this.run(id === null ? this.service.create(request) : this.service.update(id, request), 'Workflow saved.', (saved) => {
       if (id === null) {
-        void this.router.navigate(['/configuration/approvals/workflows', saved.id]);
+        void this.router.navigate(['/leave/configuration/approvals/workflows', saved.id]);
       } else {
         this.load();
       }
@@ -250,7 +250,7 @@ export class ApprovalWorkflowEditorPage {
       this.reset(detail);
       this.error.set(null);
     } else {
-      void this.router.navigate(['/configuration/approvals/workflows']);
+      void this.router.navigate(['/leave/configuration/approvals/workflows']);
     }
   }
 

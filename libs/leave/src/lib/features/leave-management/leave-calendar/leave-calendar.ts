@@ -230,7 +230,7 @@ export class LeaveCalendarPage {
 
   protected openRequest(leave: CalendarLeave): void {
     if (this.canOpenRequests()) {
-      void this.router.navigate(['/leave-management/capture', leave.leaveRequestId]);
+      void this.router.navigate(['/leave/leave-management/capture', leave.leaveRequestId]);
     }
   }
 

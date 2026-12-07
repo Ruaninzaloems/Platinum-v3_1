@@ -81,7 +81,7 @@
         <tbody>
           @for (row of rows(); track row.documentNumber) {
             <tr class="ws-clickable" tabindex="0" (click)="open(row)" (keydown.enter)="open(row)">
-              <td class="ws-strong"><a [routerLink]="['/leave-management/transactions', row.transactionType, row.id]" (click)="$event.stopPropagation()">{{ row.documentNumber }}</a></td>
+              <td class="ws-strong"><a [routerLink]="['/leave/leave-management/transactions', row.transactionType, row.id]" (click)="$event.stopPropagation()">{{ row.documentNumber }}</a></td>
               <td>
                 <div class="ws-strong">{{ row.employee.name }}</div>
                 <div class="ws-sub">{{ row.fileName ?? row.employee.empCode }}{{ row.division ?? row.department ? ' · ' + (row.division ?? row.department) : '' }}</div>

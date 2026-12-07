@@ -14,7 +14,7 @@
     <div class="section-header">
       <h3 class="form-section-title"><mat-icon>rule</mat-icon>Approval Methods</h3>
       <span class="spacer"></span>
-      <a class="btn btn-sm" routerLink="/configuration/approvals/setup"><mat-icon>tune</mat-icon>Change on Setup</a>
+      <a class="btn btn-sm" routerLink="/leave/configuration/approvals/setup"><mat-icon>tune</mat-icon>Change on Setup</a>
     </div>
     <ul class="method-list">
       @for (type of data.transactionTypes; track type.transactionType) {
@@ -162,7 +162,7 @@
         <p class="preview-message">{{ p.message }}</p>
         @if (p.workflow; as w) {
           <p class="preview-summary">
-            <a class="cell-strong" [routerLink]="['/configuration/approvals/workflows', w.id]">{{ w.name }}</a>
+            <a class="cell-strong" [routerLink]="['/leave/configuration/approvals/workflows', w.id]">{{ w.name }}</a>
             <span class="badge badge-info">Matched by {{ p.matchedBy }}</span>
           </p>
           <ol class="level-list">

@@ -1,4 +1,4 @@
-<a class="btn btn-sm ws-back" routerLink="/leave-management/approvals"><mat-icon>arrow_back</mat-icon>My Approvals</a>
+<a class="btn btn-sm ws-back" routerLink="/leave/leave-management/approvals"><mat-icon>arrow_back</mat-icon>My Approvals</a>
 
 <app-error-popup [message]="actionError()" [title]="actionTitle()" (dismissed)="actionError.set(null)" />
 
@@ -36,7 +36,7 @@
       <mat-icon>inventory_2</mat-icon>
       <span
         >Part of bulk upload batch
-        <a [routerLink]="['/leave-management/transactions', 'BulkUpload', d.summary.uploadBatchId]">BU-{{ d.summary.uploadBatchId }}</a>: it is
+        <a [routerLink]="['/leave/leave-management/transactions', 'BulkUpload', d.summary.uploadBatchId]">BU-{{ d.summary.uploadBatchId }}</a>: it is
         approved, declined or cancelled with the whole batch, not on its own.</span
       >
     </div>
@@ -228,7 +228,7 @@
             <tbody>
               @for (line of b.lines; track line.documentNumber) {
                 <tr>
-                  <td><a [routerLink]="['/leave-management/transactions', line.transactionType, line.id]">{{ line.documentNumber }}</a></td>
+                  <td><a [routerLink]="['/leave/leave-management/transactions', line.transactionType, line.id]">{{ line.documentNumber }}</a></td>
                   <td>{{ line.employee.name }}<span class="ws-sub"> {{ line.employee.empCode ?? line.employee.employeeId }}</span></td>
                   <td>{{ line.description }}</td>
                   <td>{{ line.startDate ? (line.startDate === line.endDate ? date(line.startDate) : date(line.startDate) + ' – ' + date(line.endDate)) : date(line.effectiveDate) }}</td>

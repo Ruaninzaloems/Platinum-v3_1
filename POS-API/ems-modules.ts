@@ -72,7 +72,7 @@ async function applySchema(): Promise<void> {
          ('dashboard','Home / Dashboard'),('assets','Asset Management'),('scm','Supply Chain Management'),
          ('pos','Point of Sale'),('payroll','Payroll'),('idp','Integrated Development Plan'),
          ('insights','Performance Management'),('budget','Budget'),('afs','Annual Financial Statements'),
-         ('overtime','Overtime Management'),('sharepoint','SharePoint'),('admin','Administration'),
+         ('overtime','Overtime Management'),('leave','Leave Management'),('sharepoint','SharePoint'),('admin','Administration'),
          ('settings','Settings')
        ) AS src (ModuleCode, ModuleDesc)
        ON tgt.ModuleCode = src.ModuleCode
@@ -93,7 +93,7 @@ async function applySchema(): Promise<void> {
        USING (VALUES
          ('Administrator',1,0),('Base User',0,1),('Assets',0,0),('SCM',0,0),('POS',0,0),
          ('Payroll',0,0),('IDP',0,0),('Performance',0,0),('Budget',0,0),('AFS',0,0),
-         ('Overtime',0,0),('SharePoint',0,0)
+         ('Overtime',0,0),('Leave',0,0),('SharePoint',0,0)
        ) AS src (RoleName, IsAdmin, IsBase)
        ON tgt.RoleName = src.RoleName
        WHEN NOT MATCHED THEN INSERT (RoleName, IsAdmin, IsBase) VALUES (src.RoleName, src.IsAdmin, src.IsBase);`,
@@ -108,7 +108,7 @@ async function applySchema(): Promise<void> {
     `INSERT INTO dbo.role_modules (RoleID, ModuleID)
        SELECT r.RoleID, m.ModuleID FROM (VALUES
          ('Assets','assets'),('SCM','scm'),('POS','pos'),('Payroll','payroll'),('IDP','idp'),
-         ('Performance','insights'),('Budget','budget'),('AFS','afs'),('Overtime','overtime'),
+         ('Performance','insights'),('Budget','budget'),('AFS','afs'),('Overtime','overtime'),('Leave','leave'),
          ('SharePoint','sharepoint')
        ) AS map (RoleName, ModuleCode)
        JOIN dbo.roles r ON r.RoleName = map.RoleName

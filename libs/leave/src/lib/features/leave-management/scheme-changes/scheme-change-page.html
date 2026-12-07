@@ -1,5 +1,5 @@
 @let current = change();
-<a class="back-link" [routerLink]="employeeId() ? ['/leave-management/employee-schemes', employeeId()] : ['/leave-management/scheme-changes']"
+<a class="back-link" [routerLink]="employeeId() ? ['/leave/leave-management/employee-schemes', employeeId()] : ['/leave/leave-management/scheme-changes']"
   ><mat-icon>arrow_back</mat-icon>{{ employeeId() ? 'Employee' : 'Scheme Changes' }}</a
 >
 
@@ -42,7 +42,7 @@
       <mat-icon>info</mat-icon>
       <span
         >{{ employeeName() }} already has an open scheme change.
-        <a [routerLink]="['/leave-management/scheme-changes', openId]">Open SC-{{ openId }}</a></span
+        <a [routerLink]="['/leave/leave-management/scheme-changes', openId]">Open SC-{{ openId }}</a></span
       >
     </div>
   }
@@ -291,7 +291,7 @@
       }
       <span class="spacer"></span>
       @if (current && current.status !== 'Draft') {
-        <a class="btn" [routerLink]="['/leave-management/transactions', 'SchemeChange', current.id]"><mat-icon>account_tree</mat-icon>Approval</a>
+        <a class="btn" [routerLink]="['/leave/leave-management/transactions', 'SchemeChange', current.id]"><mat-icon>account_tree</mat-icon>Approval</a>
       }
       @if (current?.mayCancel) {
         <button class="btn btn-danger-outline" type="button" [disabled]="saving()" (click)="cancelChange()">

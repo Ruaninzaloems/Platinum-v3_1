@@ -83,7 +83,7 @@ export class LeaveReasonListPage {
   }
 
   protected open(item: LeaveReasonListItem, edit = false): void {
-    void this.router.navigate(['/configuration/leave/reasons', item.id], {
+    void this.router.navigate(['/leave/configuration/leave/reasons', item.id], {
       queryParams: edit ? { edit: 1 } : {},
     });
   }

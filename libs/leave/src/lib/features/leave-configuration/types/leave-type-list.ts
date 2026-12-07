@@ -67,7 +67,7 @@ export class LeaveTypeListPage {
   }
 
   protected open(type: LeaveTypeListItem, edit = false): void {
-    void this.router.navigate(['/configuration/leave/types', type.id], {
+    void this.router.navigate(['/leave/configuration/leave/types', type.id], {
       queryParams: edit ? { edit: 1 } : {},
     });
   }

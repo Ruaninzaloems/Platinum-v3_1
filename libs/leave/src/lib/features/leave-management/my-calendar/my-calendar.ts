@@ -226,14 +226,14 @@ export class MyCalendarPage {
 
   protected requestLeave(): void {
     const range = this.selectionRange();
-    void this.router.navigate(['/leave-management/my-leave/new'], {
+    void this.router.navigate(['/leave/leave-management/my-leave/new'], {
       queryParams: range ? { from: range.from, to: range.to } : {},
     });
   }
 
   protected openRequest(event: Event, leave: CalendarLeave): void {
     event.stopPropagation();
-    void this.router.navigate(['/leave-management/my-leave', leave.leaveRequestId]);
+    void this.router.navigate(['/leave/leave-management/my-leave', leave.leaveRequestId]);
   }
 
   protected leaveClass(leave: CalendarLeave): string {

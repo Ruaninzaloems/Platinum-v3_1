@@ -13,14 +13,14 @@
     <span class="spacer"></span>
     <nav class="ws-quick" aria-label="Quick actions">
       @if (v.capabilities.canRequestLeave) {
-        <a class="btn btn-primary" routerLink="/leave-management/my-leave/new"><mat-icon>add</mat-icon>Request Leave</a>
-        <a class="btn" routerLink="/leave-management/my-calendar"><mat-icon>calendar_month</mat-icon>My Calendar</a>
+        <a class="btn btn-primary" routerLink="/leave/leave-management/my-leave/new"><mat-icon>add</mat-icon>Request Leave</a>
+        <a class="btn" routerLink="/leave/leave-management/my-calendar"><mat-icon>calendar_month</mat-icon>My Calendar</a>
       }
       @if (v.capabilities.canCaptureLeave) {
-        <a class="btn" routerLink="/leave-management/capture/new"><mat-icon>edit_calendar</mat-icon>Capture Leave</a>
+        <a class="btn" routerLink="/leave/leave-management/capture/new"><mat-icon>edit_calendar</mat-icon>Capture Leave</a>
       }
       @if (v.capabilities.canAdjust) {
-        <a class="btn" routerLink="/leave-management/adjustments"><mat-icon>tune</mat-icon>Adjustments</a>
+        <a class="btn" routerLink="/leave/leave-management/adjustments"><mat-icon>tune</mat-icon>Adjustments</a>
       }
     </nav>
   </header>
@@ -34,25 +34,25 @@
 
   <section class="ws-stats" aria-label="Summary">
     @if (v.me) {
-      <a class="ws-stat" routerLink="/leave-management/my-leave">
+      <a class="ws-stat" routerLink="/leave/leave-management/my-leave">
         <span class="ws-stat-value">{{ v.myOpen.length }}</span>
         <span class="ws-stat-label">My open transactions</span>
       </a>
     }
     @if (showApprovals()) {
-      <a class="ws-stat ws-stat-accent" routerLink="/leave-management/approvals">
+      <a class="ws-stat ws-stat-accent" routerLink="/leave/leave-management/approvals">
         <span class="ws-stat-value">{{ v.awaitingMyActionCount }}</span>
         <span class="ws-stat-label">Awaiting my action</span>
       </a>
     }
     @if (v.capabilities.hasTeam) {
-      <a class="ws-stat" routerLink="/leave-management/approvals" [queryParams]="{ tab: 'team' }">
+      <a class="ws-stat" routerLink="/leave/leave-management/approvals" [queryParams]="{ tab: 'team' }">
         <span class="ws-stat-value">{{ v.teamSize }}</span>
         <span class="ws-stat-label">In my team · {{ v.teamPendingCount }} pending</span>
       </a>
     }
     @if (v.exceptionCount !== null) {
-      <a class="ws-stat" [class.ws-stat-warn]="v.exceptionCount > 0" routerLink="/leave-management/approvals" [queryParams]="{ tab: 'exceptions' }">
+      <a class="ws-stat" [class.ws-stat-warn]="v.exceptionCount > 0" routerLink="/leave/leave-management/approvals" [queryParams]="{ tab: 'exceptions' }">
         <span class="ws-stat-value">{{ v.exceptionCount }}</span>
         <span class="ws-stat-label">Approval exceptions</span>
       </a>
@@ -116,7 +116,7 @@
         <h2 class="ws-card-title">
           <mat-icon>approval</mat-icon>Awaiting my action
           <span class="spacer"></span>
-          <a class="btn btn-sm" routerLink="/leave-management/approvals">My Approvals</a>
+          <a class="btn btn-sm" routerLink="/leave/leave-management/approvals">My Approvals</a>
         </h2>
         @if (v.awaitingMyAction.length === 0) {
           <p class="ws-muted">Nothing is waiting for you.</p>

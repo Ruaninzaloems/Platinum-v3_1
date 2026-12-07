@@ -54,7 +54,7 @@ const LABELS: Record<Field, string> = {
   manualDocumentNumber: 'Manual Document Number',
 };
 
-const LIST_LINK = '/leave-management/adjustments';
+const LIST_LINK = '/leave/leave-management/adjustments';
 
 /**
  * Leave Management › Leave Adjustments: capture an Opening Balance, an Adjustment (+/-) or an Encashment against one

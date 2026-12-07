@@ -62,7 +62,7 @@ export class LeaveSchemeListPage {
   }
 
   protected open(item: LeaveSchemeListItem, edit = false): void {
-    void this.router.navigate(['/configuration/leave/schemes', item.id], {
+    void this.router.navigate(['/leave/configuration/leave/schemes', item.id], {
       queryParams: edit ? { edit: 1 } : {},
     });
   }

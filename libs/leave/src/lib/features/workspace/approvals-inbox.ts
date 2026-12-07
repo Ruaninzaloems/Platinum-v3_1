@@ -154,7 +154,7 @@ export class ApprovalsInboxPage {
   }
 
   protected open(item: TransactionListItem): void {
-    void this.router.navigate(['/leave-management/transactions', item.transactionType, item.id]);
+    void this.router.navigate(['/leave/leave-management/transactions', item.transactionType, item.id]);
   }
 
   protected clear(): void {

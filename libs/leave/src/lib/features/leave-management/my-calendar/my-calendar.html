@@ -12,7 +12,7 @@
       <mat-icon>calendar_today</mat-icon>Year
     </button>
   </div>
-  <a class="btn btn-primary" routerLink="/leave-management/my-leave/new"><mat-icon>add</mat-icon>Request Leave</a>
+  <a class="btn btn-primary" routerLink="/leave/leave-management/my-leave/new"><mat-icon>add</mat-icon>Request Leave</a>
 </header>
 
 <div class="cal-bar">
@@ -135,7 +135,7 @@
         <section class="cal-card">
           <h3>Upcoming Leave</h3>
           @for (request of upcoming(); track request.id) {
-            <a class="cal-upcoming" [routerLink]="['/leave-management/my-leave', request.id]">
+            <a class="cal-upcoming" [routerLink]="['/leave/leave-management/my-leave', request.id]">
               <span class="cal-upcoming-type">{{ request.leaveType }}</span>
               <span class="cal-sub">
                 {{ date(request.startDate) }} – {{ date(request.endDate) }} · {{ units(request.totalUnits, request.balanceUnit) }} ·

@@ -345,7 +345,7 @@ export class SchemeChangePage {
           this.saving.set(false);
           this.snackBar.open(thenSubmit ? `${change.documentNumber} submitted for approval.` : `${change.documentNumber} saved as a draft.`, 'OK', { duration: 4000 });
           if (current === null) {
-            void this.router.navigate(['/leave-management/scheme-changes', change.id], { replaceUrl: true });
+            void this.router.navigate(['/leave/leave-management/scheme-changes', change.id], { replaceUrl: true });
           }
           this.useChange(change);
         },

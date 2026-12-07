@@ -110,7 +110,7 @@ export class ApprovalWorkflowListPage {
   }
 
   protected open(workflow: WorkflowListItem): void {
-    void this.router.navigate(['/configuration/approvals/workflows', workflow.id]);
+    void this.router.navigate(['/leave/configuration/approvals/workflows', workflow.id]);
   }
 
   protected onPreviewType(event: Event): void {

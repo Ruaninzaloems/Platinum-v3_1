@@ -1,4 +1,4 @@
-<a class="back-link" routerLink="/configuration/approvals/positions"><mat-icon>arrow_back</mat-icon>Position Approvals</a>
+<a class="back-link" routerLink="/leave/configuration/approvals/positions"><mat-icon>arrow_back</mat-icon>Position Approvals</a>
 
 @if (loading() && !detail()) {
   <div class="form-card loading">
@@ -306,7 +306,7 @@
             <td>
               <a
                 class="cell-strong"
-                [routerLink]="['/configuration/approvals/positions', show === 'superior' ? line.superiorPositionId : line.subordinatePositionId]"
+                [routerLink]="['/leave/configuration/approvals/positions', show === 'superior' ? line.superiorPositionId : line.subordinatePositionId]"
                 >{{ show === 'superior' ? line.superior : line.subordinate }}</a
               >
             </td>

@@ -65,7 +65,7 @@ import { SchemeChangesService } from './scheme-changes.service';
             <tbody>
               @for (row of filtered(); track row.id) {
                 <tr>
-                  <td><a [routerLink]="['/leave-management/scheme-changes', row.id]">{{ number(row.id) }}</a></td>
+                  <td><a [routerLink]="['/leave/leave-management/scheme-changes', row.id]">{{ number(row.id) }}</a></td>
                   <td>
                     {{ row.employeeName }}
                     @if (row.empCode) {

@@ -132,7 +132,7 @@ export class PositionApprovalListPage {
   }
 
   protected open(position: PositionListItem): void {
-    void this.router.navigate(['/configuration/approvals/positions', position.id]);
+    void this.router.navigate(['/leave/configuration/approvals/positions', position.id]);
   }
 }
 

@@ -33,32 +33,32 @@ export const Permission = {
 
 /** Pages in menu order; the first one the user may open is their home page. */
 export const PAGES: { url: string; permission: number }[] = [
-  { url: '/leave-management/my-leave', permission: Permission.SelfService },
-  { url: '/leave-management/capture', permission: Permission.CaptureLeave },
-  { url: '/leave-management/calendar', permission: Permission.LeaveCalendar },
-  { url: '/leave-management/adjustments', permission: Permission.LeaveAdjustments },
-  { url: '/leave-management/employee-schemes', permission: Permission.EmployeeSchemes },
-  { url: '/leave-management/accrual-runs', permission: Permission.AccrualRuns },
-  { url: '/reports/leave-register', permission: Permission.LeaveRegister },
-  { url: '/reports/leave-taken', permission: Permission.LeaveReports },
-  { url: '/configuration/leave/setup', permission: Permission.LeaveSetup },
-  { url: '/configuration/leave/types', permission: Permission.LeaveTypes },
-  { url: '/configuration/leave/schemes', permission: Permission.LeaveSchemes },
-  { url: '/configuration/leave/reasons', permission: Permission.LeaveReasons },
-  { url: '/configuration/leave/holidays', permission: Permission.PublicHolidays },
-  { url: '/configuration/leave/permissions', permission: Permission.PermissionMaintenance },
-  { url: '/configuration/approvals/setup', permission: Permission.LeaveSetup },
-  { url: '/configuration/approvals/positions', permission: Permission.PositionApprovals },
+  { url: '/leave/leave-management/my-leave', permission: Permission.SelfService },
+  { url: '/leave/leave-management/capture', permission: Permission.CaptureLeave },
+  { url: '/leave/leave-management/calendar', permission: Permission.LeaveCalendar },
+  { url: '/leave/leave-management/adjustments', permission: Permission.LeaveAdjustments },
+  { url: '/leave/leave-management/employee-schemes', permission: Permission.EmployeeSchemes },
+  { url: '/leave/leave-management/accrual-runs', permission: Permission.AccrualRuns },
+  { url: '/leave/reports/leave-register', permission: Permission.LeaveRegister },
+  { url: '/leave/reports/leave-taken', permission: Permission.LeaveReports },
+  { url: '/leave/configuration/leave/setup', permission: Permission.LeaveSetup },
+  { url: '/leave/configuration/leave/types', permission: Permission.LeaveTypes },
+  { url: '/leave/configuration/leave/schemes', permission: Permission.LeaveSchemes },
+  { url: '/leave/configuration/leave/reasons', permission: Permission.LeaveReasons },
+  { url: '/leave/configuration/leave/holidays', permission: Permission.PublicHolidays },
+  { url: '/leave/configuration/leave/permissions', permission: Permission.PermissionMaintenance },
+  { url: '/leave/configuration/approvals/setup', permission: Permission.LeaveSetup },
+  { url: '/leave/configuration/approvals/positions', permission: Permission.PositionApprovals },
 ];
 
-export const NO_ACCESS_URL = '/no-access';
+export const NO_ACCESS_URL = '/leave/no-access';
 
 /** The Leave Dashboard: every signed-in user's landing page (its sections follow the user's data and positions). */
-export const HOME_URL = '/dashboard';
+export const HOME_URL = '/leave/dashboard';
 
 /**
  * Without a prefix: the dashboard, which every signed-in user may open. With a section prefix (e.g.
- * "/configuration/leave"): the first page of that section the user may open, or the no-access page.
+ * "/leave/configuration/leave"): the first page of that section the user may open, or the no-access page.
  */
 export function homeUrl(granted: ReadonlySet<number>, prefix = ''): string {
   if (!prefix) {
@@ -79,7 +79,7 @@ export function permissionGuard(...permissions: number[]): CanActivateFn {
   };
 }
 
-/** Sends "/" (or a section such as "/configuration/leave") to the first page the user may open there. */
+/** Sends "/" (or a section such as "/leave/configuration/leave") to the first page the user may open there. */
 export function homeRedirect(prefix = ''): CanActivateFn {
   return () => {
     const auth = inject(LeaveAuthService);

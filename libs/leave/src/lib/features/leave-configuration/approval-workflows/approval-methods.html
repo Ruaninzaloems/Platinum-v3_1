@@ -58,11 +58,11 @@
             <td>
               @if (type.activeDefault; as active) {
                 @if (draft(type).method === 'Configured') {
-                  <a class="cell-strong" [routerLink]="['/configuration/approvals/workflows', active.id]">{{ active.name }}</a>
+                  <a class="cell-strong" [routerLink]="['/leave/configuration/approvals/workflows', active.id]">{{ active.name }}</a>
                 } @else {
                   <!-- The workflow exists, but the type does not use the Configured method, so nothing is routed to it. -->
                   <span class="status-badge status-draft">Not in use</span>
-                  <a class="setup-link" [routerLink]="['/configuration/approvals/workflows', active.id]">{{ active.name }}</a>
+                  <a class="setup-link" [routerLink]="['/leave/configuration/approvals/workflows', active.id]">{{ active.name }}</a>
                   <div class="unused-hint">
                     {{
                       draft(type).method === 'Organogram'
@@ -73,12 +73,12 @@
                 }
               } @else if (inactiveDefault(type); as inactive) {
                 <span class="status-badge status-draft">Inactive</span>
-                <a class="setup-link" [routerLink]="['/configuration/approvals/workflows', inactive.id]">
+                <a class="setup-link" [routerLink]="['/leave/configuration/approvals/workflows', inactive.id]">
                   Open and activate {{ inactive.name }}
                 </a>
               } @else if (draft(type).method === 'Configured') {
                 <span class="status-badge status-rejected">None</span>
-                <a class="setup-link" routerLink="/configuration/approvals/workflows/new" [queryParams]="{ type: type.transactionType }">
+                <a class="setup-link" routerLink="/leave/configuration/approvals/workflows/new" [queryParams]="{ type: type.transactionType }">
                   Create and activate a default workflow
                 </a>
               } @else {

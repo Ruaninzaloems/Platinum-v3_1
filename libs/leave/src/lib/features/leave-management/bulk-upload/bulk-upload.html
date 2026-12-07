@@ -52,7 +52,7 @@
             @for (item of batches(); track item.batch.id) {
               <tr>
                 <td class="cell-strong">
-                  <a [routerLink]="['/leave-management/transactions', 'BulkUpload', item.batch.id]">{{ item.batch.documentNumber }}</a>
+                  <a [routerLink]="['/leave/leave-management/transactions', 'BulkUpload', item.batch.id]">{{ item.batch.documentNumber }}</a>
                 </td>
                 <td>{{ labels[uploadTypeOf(item)] }}</td>
                 <td>{{ item.batch.fileName }}</td>
@@ -68,7 +68,7 @@
                   <span class="ws-pill" [class]="toneClass(item.batch.progress.tone)">{{ item.batch.progress.stage }}</span>
                   @if (item.canCancel) {
                     <div class="cell-sub">
-                      <a [routerLink]="['/leave-management/transactions', 'BulkUpload', item.batch.id]">Open to cancel</a>
+                      <a [routerLink]="['/leave/leave-management/transactions', 'BulkUpload', item.batch.id]">Open to cancel</a>
                     </div>
                   }
                 </td>
@@ -156,7 +156,7 @@
             <span>
               Batch <strong>BU-{{ done.uploadBatchId }}</strong> with {{ plural(done.imported, 'row') }}
               {{ done.approvedAutomatically ? 'was approved and posted at once (you hold every approval level).' : 'was submitted for approval as a whole.' }}
-              <a [routerLink]="['/leave-management/transactions', 'BulkUpload', done.uploadBatchId]">Open the batch</a>
+              <a [routerLink]="['/leave/leave-management/transactions', 'BulkUpload', done.uploadBatchId]">Open the batch</a>
             </span>
           </div>
         }

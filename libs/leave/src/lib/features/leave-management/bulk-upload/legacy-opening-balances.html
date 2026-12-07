@@ -28,7 +28,7 @@
     <span>
       {{ plural(done.loaded, 'opening balance') }} loaded in
       @if (done.uploadBatchId) {
-        <a [routerLink]="['/leave-management/transactions', 'BulkUpload', done.uploadBatchId]">{{ done.batchNumber }}</a>
+        <a [routerLink]="['/leave/leave-management/transactions', 'BulkUpload', done.uploadBatchId]">{{ done.batchNumber }}</a>
       }
       {{ done.approvedAutomatically ? 'and approved (you were the only approver).' : '— submitted for approval.' }}
     </span>

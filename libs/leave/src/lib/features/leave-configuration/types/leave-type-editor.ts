@@ -331,7 +331,7 @@ export class LeaveTypeEditorPage {
 
   protected cancel(): void {
     if (this.mode() === 'create') {
-      void this.router.navigate(['/configuration/leave/types']);
+      void this.router.navigate(['/leave/configuration/leave/types']);
       return;
     }
     this.mode.set('view');
@@ -544,7 +544,7 @@ export class LeaveTypeEditorPage {
         this.saving.set(false);
         if (!type) {
           this.snackBar.open('Leave Type Submitted Successfully.', 'Close', { duration: 4000 });
-          void this.router.navigate(['/configuration/leave/types', saved.id], { replaceUrl: true });
+          void this.router.navigate(['/leave/configuration/leave/types', saved.id], { replaceUrl: true });
           return;
         }
         this.mode.set('view');

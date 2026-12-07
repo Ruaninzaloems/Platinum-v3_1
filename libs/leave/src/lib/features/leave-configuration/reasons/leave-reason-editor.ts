@@ -132,7 +132,7 @@ export class LeaveReasonEditorPage {
 
   protected cancel(): void {
     if (this.mode() === 'create') {
-      void this.router.navigate(['/configuration/leave/reasons']);
+      void this.router.navigate(['/leave/configuration/leave/reasons']);
       return;
     }
     this.mode.set('view');
@@ -207,7 +207,7 @@ export class LeaveReasonEditorPage {
           this.snackBar.open('Reason for Leave Submitted Successfully.', 'Close', {
             duration: 4000,
           });
-          void this.router.navigate(['/configuration/leave/reasons', result.id], {
+          void this.router.navigate(['/leave/configuration/leave/reasons', result.id], {
             replaceUrl: true,
           });
           return;

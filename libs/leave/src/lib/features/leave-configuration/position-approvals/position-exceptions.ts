@@ -15,7 +15,7 @@ import { PositionApprovalsService } from './position-approvals.service';
   selector: 'app-position-exceptions',
   imports: [MatIconModule, MatProgressSpinnerModule, RouterLink],
   template: `
-    <a class="back-link" routerLink="/configuration/approvals/positions"><mat-icon>arrow_back</mat-icon>Position Approvals</a>
+    <a class="back-link" routerLink="/leave/configuration/approvals/positions"><mat-icon>arrow_back</mat-icon>Position Approvals</a>
 
     @if (loading()) {
       <div class="form-card loading"><mat-spinner diameter="32" aria-label="Loading exceptions" /></div>
@@ -55,7 +55,7 @@ import { PositionApprovalsService } from './position-approvals.service';
                   {{ issue.message }}
                   <br />
                   @for (position of issue.positions; track position.id) {
-                    <a [routerLink]="['/configuration/approvals/positions', position.id]">{{ position.description }}</a>
+                    <a [routerLink]="['/leave/configuration/approvals/positions', position.id]">{{ position.description }}</a>
                   }
                 </span>
               </li>

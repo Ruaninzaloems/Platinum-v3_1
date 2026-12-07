@@ -199,7 +199,7 @@ export class LeaveSchemeEditorPage {
 
   protected cancel(): void {
     if (this.mode() === 'create') {
-      void this.router.navigate(['/configuration/leave/schemes']);
+      void this.router.navigate(['/leave/configuration/leave/schemes']);
       return;
     }
     this.mode.set('view');
@@ -411,7 +411,7 @@ export class LeaveSchemeEditorPage {
         this.saving.set(false);
         if (!scheme) {
           this.snackBar.open('Leave Scheme Submitted Successfully.', 'Close', { duration: 4000 });
-          void this.router.navigate(['/configuration/leave/schemes', saved.id], {
+          void this.router.navigate(['/leave/configuration/leave/schemes', saved.id], {
             replaceUrl: true,
           });
           return;

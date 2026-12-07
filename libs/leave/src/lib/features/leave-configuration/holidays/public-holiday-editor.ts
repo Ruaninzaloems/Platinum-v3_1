@@ -196,7 +196,7 @@ export class PublicHolidayEditorPage {
 
   protected cancel(): void {
     if (this.mode() === 'create') {
-      void this.router.navigate(['/configuration/leave/holidays']);
+      void this.router.navigate(['/leave/configuration/leave/holidays']);
       return;
     }
     this.mode.set('view');
@@ -327,7 +327,7 @@ export class PublicHolidayEditorPage {
         this.pending = null;
         if (!saved) {
           this.snackBar.open('Public Holiday Submitted Successfully.', 'Close', { duration: 4000 });
-          void this.router.navigate(['/configuration/leave/holidays', result.id], {
+          void this.router.navigate(['/leave/configuration/leave/holidays', result.id], {
             replaceUrl: true,
           });
           return;

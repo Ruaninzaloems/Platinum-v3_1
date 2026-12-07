@@ -137,7 +137,7 @@ export class PublicHolidayListPage {
   }
 
   protected open(id: number, edit = false): void {
-    void this.router.navigate(['/configuration/leave/holidays', id], {
+    void this.router.navigate(['/leave/configuration/leave/holidays', id], {
       queryParams: edit ? { edit: 1 } : {},
     });
   }

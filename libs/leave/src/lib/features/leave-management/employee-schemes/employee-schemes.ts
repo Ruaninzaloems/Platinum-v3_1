@@ -171,16 +171,16 @@ export class EmployeeSchemesPage {
   }
 
   protected openImport(): void {
-    void this.router.navigate(['/leave-management/employee-schemes/import']);
+    void this.router.navigate(['/leave/leave-management/employee-schemes/import']);
   }
 
   /** Assigns employees the schemes converted from their legacy EMS schemes (or Not Entitled). */
   protected openLegacyConversion(): void {
-    void this.router.navigate(['/leave-management/employee-schemes/legacy']);
+    void this.router.navigate(['/leave/leave-management/employee-schemes/legacy']);
   }
 
   protected open(item: EmployeeLeaveItem): void {
-    void this.router.navigate(['/leave-management/employee-schemes', item.id]);
+    void this.router.navigate(['/leave/leave-management/employee-schemes', item.id]);
   }
 
   protected goTo(page: number): void {

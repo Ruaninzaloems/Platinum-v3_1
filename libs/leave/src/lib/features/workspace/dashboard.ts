@@ -78,6 +78,6 @@ export class LeaveDashboardPage {
   }
 
   protected link(item: TransactionListItem): (string | number)[] {
-    return ['/leave-management/transactions', item.transactionType, item.id];
+    return ['/leave/leave-management/transactions', item.transactionType, item.id];
   }
 }

@@ -1,4 +1,4 @@
-<a class="back-link" routerLink="/leave-management/employee-schemes"
+<a class="back-link" routerLink="/leave/leave-management/employee-schemes"
   ><mat-icon>arrow_back</mat-icon>Employee Leave Schemes</a
 >
 
@@ -59,7 +59,7 @@
       [extras]="data.extras"
     >
       @if (mayChangeScheme() && e.currentAssignment && !editor()) {
-        <a cardAction class="btn" [routerLink]="['/leave-management/scheme-changes/new', employeeId]">
+        <a cardAction class="btn" [routerLink]="['/leave/leave-management/scheme-changes/new', employeeId]">
           <mat-icon>swap_horiz</mat-icon>Change Scheme
         </a>
       }

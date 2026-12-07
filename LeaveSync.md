@@ -78,6 +78,8 @@ standalone repo into `Platinum-v3_1`. Modelled on `OvertimeSync.md`.
 6. **routes.ts** -- flat `LEAVE_ROUTES` without standalone shell/auth wrappers.
 7. **JwtBearer package** in csproj and Directory.Packages.props.
 8. **appsettings.Development.json** -- connection string shape, Kestrel port 5151, workers OFF.
+9. **Every in-app route starts with `/leave/`** -- the shell mounts the module at `/leave`, so upstream's root-absolute links (`/dashboard`, `/no-access`, `/leave-management/...`, `/reports/...`, `/configuration/...`) must be prefixed in `routerLink`, `router.navigate`, `parseUrl`, `PAGES`, `HOME_URL`, `NO_ACCESS_URL` and `homeRedirect(...)`. Unprefixed, clicking Leave lands on the shell's home page (fixed 2026-12-07).
+10. **Shell and POS-API registration** -- Leave card in `apps/shell/src/app/features/dashboard/dashboard.component.ts`; `leave` module and `Leave` role in `POS-API/ems-modules.ts` and `POS-API/sql/module-access.sql` (this is what puts LEAVE in Access Management).
 
 ---
 

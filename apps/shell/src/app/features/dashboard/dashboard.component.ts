@@ -64,10 +64,10 @@ interface DashboardModule {
 export class DashboardComponent {
   constructor(public authService: AuthService) {}
 
-  // POS and Performance are still in active development — hidden on production
-  // builds, mirroring the side nav (shell.component.ts canShowModule).
+  // POS is still in active development — hidden on production builds,
+  // mirroring the side nav (shell.component.ts canShowModule).
   private readonly _isDev = isDevMode();
-  private readonly _devOnlyModules = new Set<string>(['pos', 'insights']);
+  private readonly _devOnlyModules = new Set<string>(['pos']);
 
   modules: DashboardModule[] = [
     { name: 'Asset Management', path: '/assets', module: 'assets', icon: 'inventory_2', color: '#1a237e', description: 'GRAP-compliant asset register, verification, depreciation and disposal management.' },
@@ -78,7 +78,8 @@ export class DashboardComponent {
     { name: 'Budget', path: '/budget', module: 'budget', icon: 'account_balance', color: '#006064', description: 'MFMA budget preparation, virements, scenarios and expenditure tracking.' },
     { name: 'AFS', path: '/afs', module: 'afs', icon: 'description', color: '#bf360c', description: 'Annual Financial Statements builder, mappings, compilations and audit management.' },
     { name: 'Performance', path: '/ins', module: 'insights', icon: 'trending_up', color: '#311b92', description: 'KPI tracking, SDBIP monitoring, and municipal performance analytics.' },
-    { name: 'Overtime', path: '/overtime', module: 'overtime', icon: 'more_time', color: '#00838f', description: 'Overtime capture, approvals and payroll processing.' }
+    { name: 'Overtime', path: '/overtime', module: 'overtime', icon: 'more_time', color: '#00838f', description: 'Overtime capture, approvals and payroll processing.' },
+    { name: 'Leave', path: '/leave', module: 'leave', icon: 'event_note', color: '#2e7d32', description: 'Leave requests, approvals, balances and reporting.' }
   ];
 
   /**

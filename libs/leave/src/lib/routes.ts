@@ -41,7 +41,7 @@ export const LEAVE_ROUTES: Routes = [
             (m) => m.LeaveConfigurationPage,
           ),
         children: [
-          { path: '', pathMatch: 'full', canActivate: [homeRedirect('/configuration/leave')], children: [] },
+          { path: '', pathMatch: 'full', canActivate: [homeRedirect('/leave/configuration/leave')], children: [] },
           {
             path: 'setup',
             canActivate: [permissionGuard(Permission.LeaveSetup)],
@@ -212,7 +212,7 @@ export const LEAVE_ROUTES: Routes = [
         loadComponent: () =>
           import('./features/leave-configuration/leave-approvals').then((m) => m.LeaveApprovalsPage),
         children: [
-          { path: '', pathMatch: 'full', canActivate: [homeRedirect('/configuration/approvals')], children: [] },
+          { path: '', pathMatch: 'full', canActivate: [homeRedirect('/leave/configuration/approvals')], children: [] },
           {
             path: 'setup',
             canActivate: [permissionGuard(Permission.LeaveSetup)],
@@ -306,7 +306,7 @@ export const LEAVE_ROUTES: Routes = [
     path: 'leave-management',
     data: { breadcrumb: 'Leave Management' },
     children: [
-      { path: '', pathMatch: 'full', canActivate: [homeRedirect('/leave-management')], children: [] },
+      { path: '', pathMatch: 'full', canActivate: [homeRedirect('/leave/leave-management')], children: [] },
       {
         path: 'approvals',
         data: { breadcrumb: 'My Approvals' },
@@ -518,7 +518,7 @@ export const LEAVE_ROUTES: Routes = [
     path: 'reports',
     data: { breadcrumb: 'Reports' },
     children: [
-      { path: '', pathMatch: 'full', canActivate: [homeRedirect('/reports')], children: [] },
+      { path: '', pathMatch: 'full', canActivate: [homeRedirect('/leave/reports')], children: [] },
       {
         path: 'leave-register',
         canActivate: [permissionGuard(Permission.LeaveRegister)],

@@ -41,6 +41,7 @@ USING (VALUES
     ('budget',     'Budget'),
     ('afs',        'Annual Financial Statements'),
     ('overtime',   'Overtime Management'),
+    ('leave',      'Leave Management'),
     ('sharepoint', 'SharePoint'),
     ('admin',      'Administration'),
     ('settings',   'Settings')
@@ -81,6 +82,7 @@ USING (VALUES
     ('Budget',        0, 0),
     ('AFS',           0, 0),
     ('Overtime',      0, 0),
+    ('Leave',         0, 0),
     ('SharePoint',    0, 0)
 ) AS src (RoleName, IsAdmin, IsBase)
     ON tgt.RoleName = src.RoleName
@@ -123,6 +125,7 @@ FROM (VALUES
     ('Budget',      'budget'),
     ('AFS',         'afs'),
     ('Overtime',    'overtime'),
+    ('Leave',       'leave'),
     ('SharePoint',  'sharepoint')
 ) AS map (RoleName, ModuleCode)
 JOIN dbo.roles   r ON r.RoleName   = map.RoleName
