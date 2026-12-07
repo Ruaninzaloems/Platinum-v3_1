@@ -175,7 +175,8 @@ export const authInterceptor: HttpInterceptorFn = (req, next) => {
   }
   // POS-API's server-side platform settings (SharePoint config) verify the global JWT; the
   // session cookie (withCredentials, below) is the fallback when the JWT is not available yet.
-  if (isGlobalJwtTarget(req.url) || req.url.startsWith('/pos-app/api/platform-settings')) {
+  const platformSettings = req.url.startsWith('/pos-app/api/platform-settings');
+  if (isGlobalJwtTarget(req.url) || platformSettings) {
     const token = auth.getGlobalToken();
     if (token) headers['Authorization'] = `Bearer ${token}`;
   }
@@ -200,7 +201,9 @@ export const authInterceptor: HttpInterceptorFn = (req, next) => {
       // rejects the bridged x-user header force-logs-out the entire shell. Assets is the same:
       // its API is a separately-hosted deployment with its own authentication, and its 401s
       // were bouncing users to /login the moment they opened the module.
-      if (err.status === 401 && !req.url.includes('/auth/') && !george && !scm && !performance && !overtime && !assets && !leave) {
+      // Platform settings are optional and are requested while the sign-in is still in progress (no
+      // token or session yet), so their 401 is not an expired session either.
+      if (err.status === 401 && !req.url.includes('/auth/') && !george && !scm && !performance && !overtime && !assets && !leave && !platformSettings) {
         // Soft teardown: don't persist the logged-out flag, so an expected upstream 401 doesn't
         // permanently suppress the auto-admin session on the next reload.
         auth.logout(false).catch(() => router.navigate(['/login']));

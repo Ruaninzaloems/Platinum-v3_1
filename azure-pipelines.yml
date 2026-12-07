@@ -169,7 +169,7 @@ stages:
           appName: 'Platinum-V3-AFS-Postgres-API'
           runtimeStack: 'NODE|22-lts'
           package: 'AFS-UI/api'
-          startUpCommand: 'npx tsx index.ts'
+          startUpCommand: 'node --import tsx index.ts'   # not npx: the zipped .bin/tsx shortcut becomes a plain file and crashes
 
   - job: Payroll_API
     displayName: 'Payroll → Platinum-V3-Payroll-Postgres-API'
@@ -399,7 +399,7 @@ stages:
           appName: 'Platinum-V3-MBM-AFS-Postgres-API'
           runtimeStack: 'NODE|22-lts'
           package: 'AFS-UI/api'
-          startUpCommand: 'npx tsx index.ts'
+          startUpCommand: 'node --import tsx index.ts'   # not npx: the zipped .bin/tsx shortcut becomes a plain file and crashes
 
   - job: Payroll_API_MBM
     displayName: 'Payroll (MBM) → Platinum-V3-MBM-Payroll-Postgres-API'
