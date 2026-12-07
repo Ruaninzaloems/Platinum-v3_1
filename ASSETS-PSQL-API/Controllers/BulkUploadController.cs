@@ -41,6 +41,17 @@ public class BulkUploadController : ControllerBase
         return Ok(new ProgressInfo { Phase = "unknown", Percent = 0, Message = "No active process" });
     }
 
+    public static void SeedResumingJob(int jobId)
+    {
+        var key = "approve_" + jobId;
+        _progressTracker.TryAdd(key, new ProgressInfo
+        {
+            Phase = "approving",
+            Percent = 50,
+            Message = "Approval in progress — server restarted, resuming..."
+        });
+    }
+
     [HttpPost("upload")]
     [RequestSizeLimit(100_000_000)]
     public async Task<IActionResult> Upload(IFormFile file, [FromForm] int? isDonated, [FromForm] string? progressKey, [FromForm] int? uploadType)
@@ -58,7 +69,7 @@ public class BulkUploadController : ControllerBase
             SELECT ""ID"" FROM ""Asset_BulkUploadJobs""
             WHERE ""Filename"" = @Filename
               AND ""Job_Status"" IN ('Completed Successfully!', 'Approved')
-            OFFSET 0 ROWS FETCH NEXT 1 ROWS ONLY", new { Filename = file.FileName });
+            LIMIT 1", new { Filename = file.FileName });
         if (existingSuccessful != null)
             return BadRequest(new { error = "A file named '" + file.FileName + "' has already been uploaded successfully. Please rename your file or use a different filename." });
 

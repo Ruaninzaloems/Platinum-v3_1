@@ -2621,7 +2621,7 @@ public class TransactionService
         return false;
     }
 
-    public async Task<(int impairments, int disposals, int revaluations)> GetAllPendingTransactionCounts(
+    public async Task<(int impairments, int disposals, int revaluations, int reversals, int wipTransfers, int wipUnbundlings, int bulkJobs)> GetAllPendingTransactionCounts(
         DbConnection conn)
     {
         var impCount = await conn.QuerySingleAsync<int>(
@@ -2638,7 +2638,23 @@ public class TransactionService
               WHERE (""Approved"" IS NULL OR ""Approved"" = FALSE)
                 AND ""RejectedDate"" IS NULL");
 
-        return (impCount, dispCount, revalCount);
+        var revCount = await conn.QuerySingleAsync<int>(
+            @"SELECT COUNT(*) FROM ""Asset_Reversal_Requests""
+              WHERE ""Status"" = 'Pending'");
+
+        var wipTransferCount = await conn.QuerySingleAsync<int>(
+            @"SELECT COUNT(*) FROM ""Asset_WIP_Transfer""
+              WHERE ""Status"" = 'Pending'");
+
+        var wipUnbundlingCount = await conn.QuerySingleAsync<int>(
+            @"SELECT COUNT(*) FROM ""Asset_WIP_Register""
+              WHERE ""UnbundlingStatus"" = 'Submitted'");
+
+        var bulkJobCount = await conn.QuerySingleAsync<int>(
+            @"SELECT COUNT(*) FROM ""Asset_BulkTransactionJobs""
+              WHERE ""Status"" = 'Pending'");
+
+        return (impCount, dispCount, revalCount, revCount, wipTransferCount, wipUnbundlingCount, bulkJobCount);
     }
 
     public async Task<string?> GetPendingTransactionTypeForAsset(
@@ -2652,8 +2668,8 @@ public class TransactionService
               WHERE ""Asset_ItemID"" = @assetId
                 AND COALESCE(""Approved"", 0) = 0
                 AND COALESCE(""IsRejected"", 0) = 0
-                AND MONTH(""ImpairmentDate"") = @month
-                AND YEAR(""ImpairmentDate"") = @year",
+                AND EXTRACT(MONTH FROM ""ImpairmentDate"") = @month
+                AND EXTRACT(YEAR FROM ""ImpairmentDate"") = @year",
             new { assetId, month, year });
         if (impCount > 0) return "Impairment";
 
@@ -2661,8 +2677,8 @@ public class TransactionService
             @"SELECT COUNT(*) FROM ""Asset_Disposal""
               WHERE ""AssetItemID"" = @assetId
                 AND ""Status"" IN ('Pending', 'Submitted')
-                AND MONTH(""DisposalDate"") = @month
-                AND YEAR(""DisposalDate"") = @year",
+                AND EXTRACT(MONTH FROM ""DisposalDate"") = @month
+                AND EXTRACT(YEAR FROM ""DisposalDate"") = @year",
             new { assetId, month, year });
         if (dispCount > 0) return "Disposal";
 
@@ -2671,8 +2687,8 @@ public class TransactionService
               WHERE ""AssetRegisterID"" = @assetId
                 AND (""Approved"" IS NULL OR ""Approved"" = FALSE)
                 AND ""RejectedDate"" IS NULL
-                AND MONTH(""RevalutionDate"") = @month
-                AND YEAR(""RevalutionDate"") = @year",
+                AND EXTRACT(MONTH FROM ""RevalutionDate"") = @month
+                AND EXTRACT(YEAR FROM ""RevalutionDate"") = @year",
             new { assetId, month, year });
         if (revalCount > 0) return "Revaluation";
 

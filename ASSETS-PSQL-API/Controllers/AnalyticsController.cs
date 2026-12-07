@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Mvc;
 using Dapper;
 using AssetManagement.Data;
+using AssetManagement;
 
 namespace AssetManagement.Controllers;
 
@@ -21,12 +22,18 @@ public class AnalyticsController : ControllerBase
         var summaryResult = await conn.QueryFirstOrDefaultAsync<dynamic>(@"
             SELECT
                 COUNT(*) as total_assets,
-                COALESCE(SUM(""PurchaseAmount""), 0) as total_cost,
-                COALESCE(SUM(""AccumulatedDepreciationClosingBalance""), 0) as total_depreciation,
-                COALESCE(SUM(""AccumulatedImpairmentClosingBalance""), 0) as total_impairment,
-                COALESCE(SUM(""CarryingAmountClosingBalance""), 0) as total_carrying_amount,
-                COALESCE(SUM(""RevaluationOpeningBalance""), 0) as total_revaluation_reserve
-            FROM ""Asset_Register_Items""
+                COALESCE(SUM(a.""PurchaseAmount""), 0) as total_cost,
+                COALESCE(SUM(a.""AccumulatedDepreciationClosingBalance""), 0) as total_depreciation,
+                COALESCE(SUM(a.""AccumulatedImpairmentClosingBalance""), 0) as total_impairment,
+                COALESCE(SUM(a.""CarryingAmountClosingBalance""), 0) as total_carrying_amount,
+                COALESCE(SUM(a.""RevaluationOpeningBalance""), 0) as total_revaluation_reserve
+            FROM ""Asset_Register_Items"" a
+            WHERE NOT EXISTS (
+                SELECT 1 FROM ""Asset_Disposal"" d
+                WHERE d.""AssetItemID"" = a.""AssetRegisterItem_ID""
+                  AND d.""Status"" = 'Approved'
+                  AND COALESCE(d.""IsReversed"", 0) = 0
+            )
         ");
 
         var categoryResult = await conn.QueryAsync<dynamic>(@"
@@ -38,6 +45,12 @@ public class AnalyticsController : ControllerBase
                 COALESCE(SUM(a.""CarryingAmountClosingBalance""), 0) as carrying
             FROM ""Asset_Register_Items"" a
             LEFT JOIN ""Const_AssetCategory_sys"" cat ON a.""AssetCategory_ID"" = cat.""AssetCategoryID""
+            WHERE NOT EXISTS (
+                SELECT 1 FROM ""Asset_Disposal"" d
+                WHERE d.""AssetItemID"" = a.""AssetRegisterItem_ID""
+                  AND d.""Status"" = 'Approved'
+                  AND COALESCE(d.""IsReversed"", 0) = 0
+            )
             GROUP BY cat.""AssetCategoryDesc"", a.""AssetCategory_ID""
             ORDER BY SUM(a.""CarryingAmountClosingBalance"") DESC
         ");
@@ -46,16 +59,17 @@ public class AnalyticsController : ControllerBase
             SELECT COALESCE(cond.""Description"", 'Not Assessed') as condition, COUNT(*) as count
             FROM ""Asset_Register_Items"" a
             LEFT JOIN ""Const_Asset_Condition"" cond ON a.""AssetCondition_ID"" = cond.""Asset_Condition_ID""
+            WHERE NOT EXISTS (
+                SELECT 1 FROM ""Asset_Disposal"" d
+                WHERE d.""AssetItemID"" = a.""AssetRegisterItem_ID""
+                  AND d.""Status"" = 'Approved'
+                  AND COALESCE(d.""IsReversed"", 0) = 0
+            )
             GROUP BY cond.""Description"", a.""AssetCondition_ID""
             ORDER BY count DESC
         ");
 
-        var departmentResult = await conn.QueryAsync<dynamic>(@"
-            SELECT COALESCE(""MunicipalDepartment_ID"", 'Unknown') as department_name, COUNT(*) as count
-            FROM ""Asset_Register_Items""
-            GROUP BY ""MunicipalDepartment_ID""
-            ORDER BY count DESC
-        ");
+        var departmentResult = await conn.QueryAsync<dynamic>(AnalyticsSqlConstants.DepartmentBreakdownSql);
 
         var maintenanceCount = await conn.ExecuteScalarAsync<int>(@"SELECT COUNT(*) FROM ""Asset_MaintenanceRequest""");
 
@@ -68,10 +82,16 @@ public class AnalyticsController : ControllerBase
         ");
 
         var nearingEolCount = await conn.ExecuteScalarAsync<int>(@"
-            SELECT COUNT(*) FROM ""Asset_Register_Items""
-            WHERE ""RemainingUsefulLife"" IS NOT NULL
-              AND ""RemainingUsefulLife"" > 0
-              AND ""RemainingUsefulLife"" <= 12
+            SELECT COUNT(*) FROM ""Asset_Register_Items"" a
+            WHERE a.""RemainingUsefulLife"" IS NOT NULL
+              AND a.""RemainingUsefulLife"" > 0
+              AND a.""RemainingUsefulLife"" <= 12
+              AND NOT EXISTS (
+                SELECT 1 FROM ""Asset_Disposal"" d
+                WHERE d.""AssetItemID"" = a.""AssetRegisterItem_ID""
+                  AND d.""Status"" = 'Approved'
+                  AND COALESCE(d.""IsReversed"", 0) = 0
+            )
         ");
 
         var revaluationModelCount = await conn.ExecuteScalarAsync<int>(@"
@@ -121,7 +141,7 @@ public class AnalyticsController : ControllerBase
             WHERE ""FinYear"" IS NOT NULL
             GROUP BY ""FinYear""
             ORDER BY ""FinYear"" DESC
-            OFFSET 0 ROWS FETCH NEXT 1 ROWS ONLY
+            LIMIT 1
         ") ?? "2024/2025";
 
         var depreciationByPeriod = await conn.QueryAsync<dynamic>(@"
@@ -143,13 +163,65 @@ public class AnalyticsController : ControllerBase
 
         var depLookup = depreciationByPeriod.ToDictionary(
             d => (int)d.period,
-            d => Math.Round((decimal)d.total, 2)
+            d => Math.Round((decimal)d.total, 8)
         );
 
         var monthlyDepreciationData = Enumerable.Range(1, 12).Select(p => new
         {
             month = periodToMonth[p],
             amount = depLookup.ContainsKey(p) ? depLookup[p] : 0m
+        }).ToArray();
+
+        var acquisitionsByPeriod = await conn.QueryAsync<dynamic>(@"
+            SELECT
+                CASE WHEN EXTRACT(MONTH FROM ""AcquisitionDate"") >= 7
+                     THEN CAST(EXTRACT(MONTH FROM ""AcquisitionDate"") - 6 AS INT)
+                     ELSE CAST(EXTRACT(MONTH FROM ""AcquisitionDate"") + 6 AS INT)
+                END AS period,
+                COUNT(*) AS acquisitions
+            FROM ""Asset_Register_Items""
+            WHERE ""AcquisitionDate"" IS NOT NULL
+              AND (
+                CASE WHEN EXTRACT(MONTH FROM ""AcquisitionDate"") >= 7
+                     THEN EXTRACT(YEAR FROM ""AcquisitionDate"")::text || '/' ||
+                          (EXTRACT(YEAR FROM ""AcquisitionDate"") + 1)::text
+                     ELSE (EXTRACT(YEAR FROM ""AcquisitionDate"") - 1)::text || '/' ||
+                          EXTRACT(YEAR FROM ""AcquisitionDate"")::text
+                END
+              ) = @finYear
+            GROUP BY 1
+        ", new { finYear = currentFinYear });
+
+        var disposalsByPeriod = await conn.QueryAsync<dynamic>(@"
+            SELECT
+                CASE WHEN EXTRACT(MONTH FROM ""DisposalDate"") >= 7
+                     THEN CAST(EXTRACT(MONTH FROM ""DisposalDate"") - 6 AS INT)
+                     ELSE CAST(EXTRACT(MONTH FROM ""DisposalDate"") + 6 AS INT)
+                END AS period,
+                COUNT(*) AS disposals
+            FROM ""Asset_Disposal""
+            WHERE ""DisposalDate"" IS NOT NULL
+              AND ""Status"" = 'Approved'
+              AND COALESCE(""IsReversed"", 0) = 0
+              AND (
+                CASE WHEN EXTRACT(MONTH FROM ""DisposalDate"") >= 7
+                     THEN EXTRACT(YEAR FROM ""DisposalDate"")::text || '/' ||
+                          (EXTRACT(YEAR FROM ""DisposalDate"") + 1)::text
+                     ELSE (EXTRACT(YEAR FROM ""DisposalDate"") - 1)::text || '/' ||
+                          EXTRACT(YEAR FROM ""DisposalDate"")::text
+                END
+              ) = @finYear
+            GROUP BY 1
+        ", new { finYear = currentFinYear });
+
+        var acqLookup  = acquisitionsByPeriod.ToDictionary(a => (int)a.period, a => (int)(long)a.acquisitions);
+        var dispLookup = disposalsByPeriod.ToDictionary(d => (int)d.period, d => (int)(long)d.disposals);
+
+        var acquisitionsVsDisposalsData = Enumerable.Range(1, 12).Select(p => new
+        {
+            month        = periodToMonth[p],
+            acquisitions = acqLookup.ContainsKey(p)  ? acqLookup[p]  : 0,
+            disposals    = dispLookup.ContainsKey(p) ? dispLookup[p] : 0
         }).ToArray();
 
         long totalAssets = summaryResult?.total_assets ?? 0;
@@ -212,12 +284,13 @@ public class AnalyticsController : ControllerBase
             {
                 valueByCategory,
                 conditionDistribution,
+                departmentBreakdown = departmentResult.Select(d => new
+                {
+                    department = (string)d.department_name,
+                    count = (long)d.count
+                }).ToList(),
                 monthlyDepreciation = monthlyDepreciationData,
-                acquisitionsVsDisposals = new[] {
-                    new { month = "Jul", acquisitions = 0, disposals = 0 },
-                    new { month = "Aug", acquisitions = 0, disposals = 0 },
-                    new { month = "Sep", acquisitions = 0, disposals = 0 }
-                }
+                acquisitionsVsDisposals = acquisitionsVsDisposalsData
             },
             insights = new { critical_insights = 0, warning_insights = 0, active_insights = 0 },
             recentActivity = Array.Empty<object>()
@@ -239,6 +312,138 @@ public class AnalyticsController : ControllerBase
         sql += @" ORDER BY CASE ""severity"" WHEN 'critical' THEN 1 WHEN 'warning' THEN 2 ELSE 3 END, ""generated_at"" DESC";
         var items = await conn.QueryAsync<dynamic>(sql, parameters);
         return Ok(items);
+    }
+
+    [HttpPost("insights/refresh")]
+    public async Task<IActionResult> RefreshInsights()
+    {
+        await using var conn = _db.CreateConnection();
+        await conn.OpenAsync();
+
+        await conn.ExecuteAsync(@"DELETE FROM ""Asset_AiInsights"" WHERE ""is_dismissed"" = false");
+
+        string finYear = "";
+        try { finYear = await conn.ExecuteScalarAsync<string>(@"SELECT ""financial_year"" FROM ""Asset_OrganisationSettings"" LIMIT 1") ?? ""; } catch {}
+
+        var insights = new List<(int priority, string type, string severity, string title, string message, string recommendation, int confidence, string? legRef)>();
+
+        try
+        {
+            int n = await conn.ExecuteScalarAsync<int>(@"SELECT COUNT(*) FROM ""Asset_WorkflowInstances"" WHERE ""status"" = 'rejected'");
+            if (n > 0) insights.Add((1, "workflow", "critical", "Pending Workflow Rejections Detected",
+                $"{n} asset workflow{(n != 1 ? "s have" : " has")} been rejected and require attention from an authorising officer.",
+                "Review and resubmit or escalate all rejected workflow items to avoid audit findings.", 92, "MFMA s.78"));
+        } catch {}
+
+        try
+        {
+            int n = await conn.ExecuteScalarAsync<int>(@"
+                SELECT COUNT(*) FROM ""Asset_Register_Items"" a
+                JOIN ""Const_Asset_Condition"" c ON c.""ID"" = a.""AssetCondition_ID""
+                WHERE c.""Name"" IN ('Poor','Very Poor')");
+            if (n > 0) insights.Add((2, "condition", "warning", "Assets in Poor or Very Poor Condition",
+                $"{n} asset{(n != 1 ? "s are" : " is")} rated Poor or Very Poor — a potential service delivery and compliance risk.",
+                "Schedule maintenance inspections and assess whether impairment testing is required under GRAP 26.", 88, "GRAP 17.65"));
+        } catch {}
+
+        try
+        {
+            int n = await conn.ExecuteScalarAsync<int>(@"
+                SELECT COUNT(*) FROM ""Asset_Register_Items""
+                WHERE ""RemainingUsefulLife"" IS NOT NULL AND ""RemainingUsefulLife"" > 0 AND ""RemainingUsefulLife"" <= 12");
+            if (n > 0) insights.Add((2, "lifecycle", "warning", "Assets Approaching End of Useful Life",
+                $"{n} asset{(n != 1 ? "s are" : " is")} within 12 months of end of useful life and may require replacement.",
+                "Initiate replacement planning and budget provisions for all affected assets before year-end.", 90, "GRAP 17.56"));
+        } catch {}
+
+        try
+        {
+            int n = await conn.ExecuteScalarAsync<int>(@"
+                SELECT COUNT(*) FROM ""Asset_Register_Items"" a
+                JOIN ""Const_Asset_Condition"" c ON c.""ID"" = a.""AssetCondition_ID""
+                WHERE c.""Name"" IN ('Poor','Very Poor')
+                  AND COALESCE(a.""AccumulatedImpairmentClosingBalance"", 0) = 0");
+            if (n > 0) insights.Add((2, "impairment", "warning", "Impairment Testing May Be Required",
+                $"{n} asset{(n != 1 ? "s are" : " is")} in poor condition with no impairment loss recorded.",
+                "Perform impairment assessments for all assets in poor or very poor condition per GRAP 26.", 86, "GRAP 26.12"));
+        } catch {}
+
+        if (!string.IsNullOrEmpty(finYear))
+        {
+            try
+            {
+                int n = await conn.ExecuteScalarAsync<int>(@"
+                    SELECT COUNT(*) FROM ""Asset_Register_Items"" a
+                    WHERE a.""NoDepreciation"" = 0
+                      AND NOT EXISTS (
+                          SELECT 1 FROM ""Asset_Transaction_Summary"" t
+                          WHERE t.""AssetRegisterItem_ID"" = a.""AssetRegisterItem_ID"" AND t.""FinYear"" = @finYear)", new { finYear });
+                if (n > 0) insights.Add((2, "depreciation", "warning", "Depreciable Assets Missing Depreciation Entries",
+                    $"{n} depreciable asset{(n != 1 ? "s have" : " has")} no depreciation recorded for FY {finYear}.",
+                    "Run the period depreciation process for all active assets to ensure financial completeness.", 87, "GRAP 17.52"));
+            } catch {}
+
+            try
+            {
+                var dep = await conn.QueryFirstOrDefaultAsync<dynamic>(@"
+                    SELECT ""FinancialPeriod"",
+                           COALESCE(SUM(""DepreciationValue""),0) AS total
+                    FROM ""Asset_Transaction_Summary""
+                    WHERE ""FinYear"" = @finYear
+                      AND ""FinancialPeriod"" IS NOT NULL
+                    GROUP BY ""FinancialPeriod""
+                    ORDER BY ""FinancialPeriod"" DESC
+                    LIMIT 1", new { finYear });
+                if (dep != null)
+                {
+                    decimal tot = (decimal)dep.total;
+                    int per = (int)dep.FinancialPeriod;
+                    insights.Add((3, "depreciation", "info", "Latest Depreciation Run Completed",
+                        $"Depreciation for FY {finYear} Period {per} totals R{InsightFormatAmount(tot)}. All entries have been posted.",
+                        "Verify depreciation postings in the GL reconciliation before closing the period.", 95, "GRAP 17.55"));
+                }
+            } catch {}
+        }
+
+        try
+        {
+            var rv = await conn.QueryFirstOrDefaultAsync<dynamic>(@"
+                SELECT COUNT(*) AS cnt, COALESCE(SUM(""RevaluationOpeningBalance""),0) AS total
+                FROM ""Asset_Register_Items""
+                WHERE ""RevaluationOpeningBalance"" > 0");
+            int cnt = rv != null ? (int)rv.cnt : 0;
+            decimal total = rv != null ? (decimal)rv.total : 0m;
+            if (cnt > 0) insights.Add((3, "revaluation", "info", "Revaluation Model Assets on Register",
+                $"{cnt} asset{(cnt != 1 ? "s are" : " is")} carried at revaluation model with a cumulative reserve of R{InsightFormatAmount(total)}.",
+                "Ensure revaluation reviews are performed at regular intervals (every 3–5 years) per GRAP 17.", 85, "GRAP 17.31"));
+        } catch {}
+
+        var sorted = insights.OrderBy(x => x.priority).Take(15).ToList();
+
+        const string ins = @"INSERT INTO ""Asset_AiInsights""
+            (""insight_type"",""severity"",""title"",""description"",""message"",""recommendation"",""confidence_score"",""legislation_ref"",""is_dismissed"",""generated_at"")
+            VALUES (@type,@severity,@title,@desc,@message,@recommendation,@confidence,@legRef,false,NOW())";
+
+        int actualInserted = 0;
+        foreach (var item in sorted)
+        {
+            var p = new DynamicParameters();
+            p.Add("type", item.type); p.Add("severity", item.severity); p.Add("title", item.title);
+            p.Add("desc", item.message); p.Add("message", item.message); p.Add("recommendation", item.recommendation);
+            p.Add("confidence", item.confidence); p.Add("legRef", item.legRef);
+            await conn.ExecuteAsync(ins, p);
+            actualInserted++;
+        }
+
+        return Ok(new { generated = actualInserted });
+    }
+
+    private static string InsightFormatAmount(decimal amount)
+    {
+        if (amount >= 1_000_000_000m) return (amount / 1_000_000_000m).ToString("0.00") + "B";
+        if (amount >= 1_000_000m) return (amount / 1_000_000m).ToString("0.0") + "M";
+        if (amount >= 1_000m) return (amount / 1_000m).ToString("0") + "K";
+        return amount.ToString("0.00");
     }
 
     [HttpGet("/api/locations")]

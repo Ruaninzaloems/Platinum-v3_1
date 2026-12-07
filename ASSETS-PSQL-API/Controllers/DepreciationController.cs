@@ -598,14 +598,18 @@ public class DepreciationController : ControllerBase
         var approvalMethod = await _txnService.GetApprovalMethod(conn);
         if (approvalMethod != "Automated")
         {
-            var (pendingImp, pendingDisp, pendingReval) = await _txnService.GetAllPendingTransactionCounts(conn);
-            if (pendingImp > 0 || pendingDisp > 0 || pendingReval > 0)
+            var (pendingImp, pendingDisp, pendingReval, pendingRev, pendingWipT, pendingWipU, pendingBulk) = await _txnService.GetAllPendingTransactionCounts(conn);
+            if (pendingImp > 0 || pendingDisp > 0 || pendingReval > 0 || pendingRev > 0 || pendingWipT > 0 || pendingWipU > 0 || pendingBulk > 0)
             {
                 var parts = new List<string>();
                 if (pendingImp > 0) parts.Add($"{pendingImp} unapproved impairment{(pendingImp == 1 ? "" : "s")}");
                 if (pendingDisp > 0) parts.Add($"{pendingDisp} pending disposal{(pendingDisp == 1 ? "" : "s")}");
                 if (pendingReval > 0) parts.Add($"{pendingReval} unapproved revaluation{(pendingReval == 1 ? "" : "s")}");
-                return BadRequest(new { error = $"Cannot run depreciation: there {(parts.Count == 1 && (pendingImp + pendingDisp + pendingReval) == 1 ? "is" : "are")} {string.Join(", ", parts)} requiring approval. Please approve or reject all outstanding transactions before running the depreciation." });
+                if (pendingRev > 0) parts.Add($"{pendingRev} pending reversal{(pendingRev == 1 ? "" : "s")}");
+                if (pendingWipT > 0) parts.Add($"{pendingWipT} pending WIP transfer{(pendingWipT == 1 ? "" : "s")}");
+                if (pendingWipU > 0) parts.Add($"{pendingWipU} pending WIP unbundling{(pendingWipU == 1 ? "" : "s")}");
+                if (pendingBulk > 0) parts.Add($"{pendingBulk} pending bulk job{(pendingBulk == 1 ? "" : "s")}");
+                return BadRequest(new { error = $"Cannot run depreciation: there {(parts.Count == 1 && (pendingImp + pendingDisp + pendingReval + pendingRev + pendingWipT + pendingWipU + pendingBulk) == 1 ? "is" : "are")} {string.Join(", ", parts)} requiring approval. Please approve or reject all outstanding transactions before running the depreciation." });
             }
         }
 

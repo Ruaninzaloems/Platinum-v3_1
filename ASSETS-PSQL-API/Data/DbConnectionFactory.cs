@@ -1,6 +1,8 @@
 using System.Data.Common;
 using Microsoft.Data.SqlClient;
 using Npgsql;
+using System.Security.Cryptography;
+using System.Text;
 
 namespace AssetManagement.Data;
 
@@ -41,6 +43,8 @@ public class DbConnectionFactory
     }
 
     public bool IsSqlServer => _isSqlServer;
+    public string DatabaseScope => Convert.ToHexString(
+        SHA256.HashData(Encoding.UTF8.GetBytes(_connectionString)));
 
     public DbConnection CreateConnection()
     {

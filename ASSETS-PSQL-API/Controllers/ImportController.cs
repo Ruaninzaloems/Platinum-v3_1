@@ -17,7 +17,7 @@ public class ImportController : ControllerBase
     {
         await using var conn = _db.CreateConnection();
         await conn.OpenAsync();
-        var items = await conn.QueryAsync<dynamic>(@"SELECT * FROM ""Asset_ImportBatches"" ORDER BY ""imported_at"" DESC OFFSET 0 ROWS FETCH NEXT 50 ROWS ONLY");
+        var items = await conn.QueryAsync<dynamic>(@"SELECT * FROM ""Asset_ImportBatches"" ORDER BY ""imported_at"" DESC LIMIT 50");
         return Ok(items);
     }
 

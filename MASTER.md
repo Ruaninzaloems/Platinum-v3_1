@@ -130,6 +130,11 @@ Symptoms: `Connection terminated due to connection timeout`, `/api/health` →
 - **Budget** wraps its startup DB init/seed in a non-fatal try/catch (`[budget]
   Startup DB init/seed failed (non-fatal, API continues)`) — the API process stays
   up and endpoints recover automatically once the IP is allowed; no restart needed.
+- **Assets** does **not** currently have that protection — a DB-unreachable
+  `InitializeAsync()` call at startup throws an **unhandled exception and the process
+  exits** (`Program.cs` line ~162). If Assets' port 3000 isn't listening after a
+  firewall-timing issue, it likely crashed rather than degraded — whitelist the IP
+  first, then restart the process (it does not self-recover).
 - **Overtime** does **not** currently have that protection — a DB-unreachable
   migration at startup throws an **unhandled exception and the process exits**
   (`Program.cs` around the `Database.Migrate()` call). If Overtime's port isn't

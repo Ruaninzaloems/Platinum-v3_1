@@ -51,6 +51,29 @@ builder.Services.AddControllers(options =>
     });
 
 builder.Services.AddSingleton<DbConnectionFactory>();
+builder.Services.AddSingleton<Assets.Authorization.PermissionSessionSnapshotStore>();
+builder.Services.AddSingleton<Assets.Authorization.PermissionBackendSessionRelayStore>();
+builder.Services.AddHttpContextAccessor();
+builder.Services.AddScoped<AssetManagement.Services.AuthenticationSessionService>();
+builder.Services.AddScoped<Assets.Authorization.PermissionAuthorizationService>(services =>
+{
+    var database = services.GetRequiredService<DbConnectionFactory>();
+    return new Assets.Authorization.PermissionAuthorizationService(
+        database.CreateConnection, database.IsSqlServer, database.DatabaseScope);
+});
+builder.Services.AddScoped<Assets.SecurityMaintenance.SecurityMaintenanceService>(services =>
+{
+    var database = services.GetRequiredService<DbConnectionFactory>();
+    return new Assets.SecurityMaintenance.SecurityMaintenanceService(
+        database.CreateConnection, database.IsSqlServer);
+});
+builder.Services.AddScoped<Assets.PermissionCatalogue.PermissionCatalogueService>(services =>
+{
+    var database = services.GetRequiredService<DbConnectionFactory>();
+    return new Assets.PermissionCatalogue.PermissionCatalogueService(
+        database.CreateConnection, database.IsSqlServer);
+});
+builder.Services.AddTransient<AssetManagement.Services.RequestSessionCookieHandler>();
 builder.Services.AddSingleton<AssetManagement.Services.TransactionService>();
 builder.Services.AddSingleton<AssetManagement.Services.PriorYearCalculationService>();
 builder.Services.AddTransient<AssetManagement.Services.BulkUploadValidationService>();
@@ -58,10 +81,15 @@ builder.Services.AddScoped<AssetManagement.Services.LookupService>();
 builder.Services.AddScoped<AssetManagement.Services.ScmInvoiceService>();
 builder.Services.AddScoped<AssetManagement.Services.ScmUnbundlingService>();
 builder.Services.AddScoped<AssetManagement.Services.EmailService>();
+builder.Services.AddScoped<AssetManagement.Services.DocumentStorageService>();
 builder.Services.AddScoped<AssetManagement.Services.LocationService>();
-builder.Services.AddHttpClient("internal", client => { client.BaseAddress = new Uri("http://localhost:3000"); client.Timeout = TimeSpan.FromMinutes(10); });
+var internalApiBaseUrl = new Uri("http://localhost:3000");
+builder.Services.AddHttpClient("internal", client => { client.BaseAddress = internalApiBaseUrl; client.Timeout = TimeSpan.FromMinutes(10); })
+    .AddHttpMessageHandler<AssetManagement.Services.RequestSessionCookieHandler>();
 var mssqlApiBaseUrl = builder.Configuration["MssqlApi:BaseUrl"] ?? "http://localhost:3001";
-builder.Services.AddHttpClient("mssql-api", client => { client.BaseAddress = new Uri(mssqlApiBaseUrl); client.Timeout = TimeSpan.FromMinutes(5); });
+var mssqlApiBaseUri = new Uri(mssqlApiBaseUrl);
+builder.Services.AddHttpClient("mssql-api", client => { client.BaseAddress = mssqlApiBaseUri; client.Timeout = TimeSpan.FromMinutes(5); })
+    .AddHttpMessageHandler<AssetManagement.Services.RequestSessionCookieHandler>();
 builder.Services.AddScoped<AssetManagement.Services.InternalApiClient>();
 builder.Services.AddScoped<AssetManagement.Services.LedGeneralLedgerService>();
 
@@ -84,6 +112,8 @@ builder.Services.AddCors(options =>
               .AllowAnyHeader();
     });
 });
+
+builder.Services.AddHostedService<AssetManagement.Services.ApprovalProgressSeedService>();
 
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen(c =>
@@ -122,6 +152,8 @@ app.UseResponseCompression();
 app.UseCors();
 app.UseMiddleware<ErrorHandlerMiddleware>();
 app.UseRouting();
+app.UseMiddleware<AssetManagement.Middleware.AuthenticationMiddleware>();
+app.UseMiddleware<Assets.Authorization.PermissionAuthorizationMiddleware>();
 app.MapControllers();
 
 using (var scope = app.Services.CreateScope())

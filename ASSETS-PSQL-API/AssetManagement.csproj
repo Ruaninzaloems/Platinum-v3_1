@@ -20,4 +20,14 @@
     <PackageReference Include="Swashbuckle.AspNetCore" Version="10.1.4" />
   </ItemGroup>
 
+  <ItemGroup>
+    <Compile Include="../Shared/Authentication/*.cs" Link="Security/%(Filename)%(Extension)" />
+    <Compile Include="../Shared/SecurityMaintenance/*.cs" Link="SecurityMaintenance/%(Filename)%(Extension)" />
+    <Compile Include="../Shared/PermissionCatalogue/*.cs" Link="PermissionCatalogue/%(Filename)%(Extension)" />
+    <Compile Include="../Shared/Authorization/*.cs" Link="Authorization/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="../Shared/Authorization/permission-policy.json"
+                      Link="Authorization/permission-policy.json"
+                      Condition="Exists('../Shared/Authorization/permission-policy.json')" />
+  </ItemGroup>
+
 </Project>
