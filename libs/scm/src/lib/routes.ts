@@ -18,9 +18,9 @@ const ADMIN_ROLES = [R.CFO, R.MUNICIPAL_MANAGER, R.SYSTEM_ADMIN];
 const SUPPLIER_PORTAL_ROLES = [R.SCM_PRACTITIONER, R.SCM_MANAGER, R.CREDITORS_CLERK, R.EXPENDITURE_OFFICER, R.CFO, R.MUNICIPAL_MANAGER, R.INTERNAL_AUDITOR, R.SYSTEM_ADMIN];
 const TENDER_ROLES = [R.SCM_PRACTITIONER, R.SCM_MANAGER, R.BSC_CHAIRPERSON, R.BEC_CHAIRPERSON, R.BAC_CHAIRPERSON, R.APPROVING_OFFICER, R.CFO, R.MUNICIPAL_MANAGER, R.INTERNAL_AUDITOR, R.SYSTEM_ADMIN];
 
-export const SCM_ROUTES: Routes = [
+const SCM_PAGES: Routes = [
   { path: '', redirectTo: 'dashboard', pathMatch: 'full' },
-  { path: 'dashboard', canActivate: [scmBootstrapGuard], loadComponent: () => import('./features/dashboard/dashboard.component').then(m => m.DashboardComponent), data: { breadcrumb: 'Executive Dashboard', icon: 'dashboard', group: 'Home' } },
+  { path: 'dashboard', loadComponent: () => import('./features/dashboard/dashboard.component').then(m => m.DashboardComponent), data: { breadcrumb: 'Executive Dashboard', icon: 'dashboard', group: 'Home' } },
   { path: 'demand', loadComponent: () => import('./features/demand/demand.component').then(m => m.DemandComponent), canActivate: [roleGuard], data: { roles: PROCUREMENT_ROLES, breadcrumb: 'Demand Management', icon: 'inventory_2', group: 'Procurement' } },
   { path: 'requisitions', loadComponent: () => import('./features/requisitions/requisitions.component').then(m => m.RequisitionsComponent), canActivate: [roleGuard], data: { roles: PROCUREMENT_ROLES, breadcrumb: 'Requisitions', icon: 'description', group: 'Procurement' } },
   { path: 'quotations', loadComponent: () => import('./features/quotations/quotations.component').then(m => m.QuotationsComponent), canActivate: [roleGuard], data: { roles: PROCUREMENT_ROLES, breadcrumb: 'Quotations (RFQ)', icon: 'request_quote', group: 'Procurement' } },
@@ -49,4 +49,9 @@ export const SCM_ROUTES: Routes = [
   { path: 'financial-integration', loadComponent: () => import('./features/financial-integration/financial-integration.component').then(m => m.FinancialIntegrationComponent), canActivate: [roleGuard], data: { roles: REPORTING_ROLES, breadcrumb: 'Financial Integration', icon: 'account_balance_wallet', group: 'Reports' } },
   { path: 'admin/users', loadComponent: () => import('./features/admin/users/users.component').then(m => m.UsersComponent), canActivate: [roleGuard], data: { roles: ADMIN_ROLES, breadcrumb: 'Users & Roles', icon: 'admin_panel_settings', group: 'Settings' } },
   { path: 'admin/system-config', loadComponent: () => import('./features/admin/system-config/system-config.component').then(m => m.SystemConfigComponent), canActivate: [roleGuard], data: { roles: ADMIN_ROLES, breadcrumb: 'SCM Configuration', icon: 'tune', group: 'Settings' } },
+];
+
+// MONOREPO-ONLY: every SCM page needs a usable SCM-API token, not only the dashboard.
+export const SCM_ROUTES: Routes = [
+  { path: '', canActivateChild: [scmBootstrapGuard], children: SCM_PAGES },
 ];

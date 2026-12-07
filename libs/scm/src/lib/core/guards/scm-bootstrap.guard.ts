@@ -1,66 +1,41 @@
 import { inject } from '@angular/core';
-import { CanActivateFn, Router } from '@angular/router';
-import { from, of } from 'rxjs';
-import { catchError, map } from 'rxjs/operators';
+import { CanActivateFn } from '@angular/router';
 import { AuthService } from '../services/auth.service';
 
 let bootstrapInFlight: Promise<boolean> | null = null;
 
-function hasToken(token: string | null): boolean {
-  return !!token && token.length > 0;
-}
+// MONOREPO-ONLY: a token saved by an earlier visit may have expired, or SCM-API may no longer accept
+// it ("Authentication required" on every page). So fetch a new one once per app load, and on expiry.
+let renewedThisLoad = false;
 
-function isJwt(token: string | null): boolean {
-  return !!token && token.split('.').length === 3 && token.startsWith('eyJ');
+function isUnexpired(token: string | null): boolean {
+  if (!token) return false;
+  try {
+    const payload = token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
+    const { exp } = JSON.parse(atob(payload));
+    return !exp || exp * 1000 > Date.now() + 60_000;
+  } catch {
+    return false;
+  }
 }
 
 export const scmBootstrapGuard: CanActivateFn = () => {
   const authService = inject(AuthService);
-  const router = inject(Router);
-  const token = localStorage.getItem('scm_token');
 
-  if (hasToken(token)) {
-    if (!isJwt(token)) {
-      const storedUser = localStorage.getItem('scm_user');
-      if (storedUser) {
-        try {
-          const user = JSON.parse(storedUser);
-          if (user.superUser || user.role === 'admin') {
-            return true;
-          }
-        } catch {}
-      }
-    } else {
-      return true;
-    }
-  }
+  if (renewedThisLoad && isUnexpired(localStorage.getItem('scm_token'))) return true;
 
-  if (!bootstrapInFlight) {
-    bootstrapInFlight = new Promise<boolean>((resolve) => {
-      authService.login('admin', 'admin123').subscribe({
-        next: () => {
-          bootstrapInFlight = null;
-          const t = localStorage.getItem('scm_token');
-          resolve(hasToken(t));
-        },
-        error: () => {
-          bootstrapInFlight = null;
-          resolve(false);
-        }
-      });
+  bootstrapInFlight ??= new Promise<boolean>((resolve) => {
+    // If SCM-API cannot be reached, open the page anyway: it reports its own error and the
+    // next navigation tries again.
+    const done = (renewed: boolean) => {
+      renewedThisLoad = renewed;
+      bootstrapInFlight = null;
+      resolve(true);
+    };
+    authService.login('admin', 'admin123').subscribe({
+      next: () => done(true),
+      error: () => done(false),
     });
-  }
-  return from(bootstrapInFlight).pipe(
-    map((ok) => {
-      if (!ok) {
-        router.navigate(['/login']);
-        return false;
-      }
-      return true;
-    }),
-    catchError(() => {
-      router.navigate(['/login']);
-      return of(false);
-    })
-  );
+  });
+  return bootstrapInFlight;
 };
