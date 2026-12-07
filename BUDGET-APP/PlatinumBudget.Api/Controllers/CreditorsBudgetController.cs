@@ -9,7 +9,7 @@ namespace PlatinumBudget.Api.Controllers;
 
 [ApiController]
 [Route("api/creditors")]
-public class CreditorsBudgetController : ControllerBase
+public class CreditorsBudgetController : BudgetControllerBase
 {
     private readonly BudgetDbContext _db;
     private readonly ExpenditureModellingService _modellingService;
@@ -18,7 +18,8 @@ public class CreditorsBudgetController : ControllerBase
     private readonly CreditorsBudgetStringService _stringService;
     private readonly AuditService _audit;
 
-    public CreditorsBudgetController(BudgetDbContext db, ExpenditureModellingService modellingService, ExpenditureProjectionService projectionService, CreditorLiabilityService liabilityService, CreditorsBudgetStringService stringService, AuditService audit)
+    public CreditorsBudgetController(BudgetDbContext db, ExpenditureModellingService modellingService, ExpenditureProjectionService projectionService, CreditorLiabilityService liabilityService, CreditorsBudgetStringService stringService, AuditService audit, IActorProvider actorProvider)
+        : base(actorProvider)
     {
         _db = db;
         _modellingService = modellingService;
@@ -43,10 +44,11 @@ public class CreditorsBudgetController : ControllerBase
     public async Task<IActionResult> CreateExpenditureCategory([FromBody] CreateExpenditureCategoryDto dto)
     {
         if (!Enum.TryParse<ExpenditureCategoryType>(dto.Type, true, out var t)) return BadRequest("Invalid expenditure category type");
-        var cat = new ExpenditureCategory { Code = dto.Code, Name = dto.Name, Type = t, Department = dto.Department, MeasurementUnit = dto.MeasurementUnit };
+        var actor = GetCurrentActor();
+        var cat = new ExpenditureCategory { Code = dto.Code, Name = dto.Name, Type = t, Department = dto.Department, MeasurementUnit = dto.MeasurementUnit, CreatedBy = actor };
         _db.ExpenditureCategories.Add(cat);
         await _db.SaveChangesAsync();
-        await _audit.LogAsync("ExpenditureCategory", cat.Id, "Created", "system", $"Category '{dto.Name}' created");
+        await _audit.LogAsync("ExpenditureCategory", cat.Id, "Created", GetCurrentActor(), $"Category '{dto.Name}' created");
         return Ok(cat.Id);
     }
 
@@ -70,6 +72,7 @@ public class CreditorsBudgetController : ControllerBase
         if (!Enum.TryParse<CostItemType>(dto.ItemType, true, out var cit)) return BadRequest("Invalid cost item type");
         if (!Enum.TryParse<VatIndicator>(dto.VatIndicator, true, out var vi)) return BadRequest("Invalid VAT indicator");
 
+        var actor = GetCurrentActor();
         var item = new CostItem
         {
             ExpenditureCategoryId = dto.ExpenditureCategoryId, Name = dto.Name,
@@ -79,11 +82,12 @@ public class CreditorsBudgetController : ControllerBase
             FinancialYearId = dto.FinancialYearId, IsApproved = true,
             SupplierName = dto.SupplierName, SupplierVatNumber = dto.SupplierVatNumber,
             ContractReference = dto.ContractReference,
-            IsVariabilityFlagged = dto.IsVariabilityFlagged, VariabilityType = dto.VariabilityType
+            IsVariabilityFlagged = dto.IsVariabilityFlagged, VariabilityType = dto.VariabilityType,
+            CreatedBy = actor
         };
         _db.CostItems.Add(item);
         await _db.SaveChangesAsync();
-        await _audit.LogAsync("CostItem", item.Id, "Created", "system", $"Cost item '{dto.Name}' created");
+        await _audit.LogAsync("CostItem", item.Id, "Created", GetCurrentActor(), $"Cost item '{dto.Name}' created");
         return Ok(item.Id);
     }
 
@@ -104,7 +108,7 @@ public class CreditorsBudgetController : ControllerBase
         if (dto.VatIndicator != null && Enum.TryParse<VatIndicator>(dto.VatIndicator, true, out var vi)) item.VatIndicator = vi;
         if (dto.EffectiveFrom.HasValue) item.EffectiveFrom = dto.EffectiveFrom.Value;
         if (dto.EffectiveTo.HasValue) item.EffectiveTo = dto.EffectiveTo;
-        item.ModifiedBy = "system"; item.ModifiedOn = DateTime.UtcNow;
+        item.ModifiedBy = GetCurrentActor(); item.ModifiedOn = DateTime.UtcNow;
         await _db.SaveChangesAsync();
         return Ok();
     }
@@ -126,7 +130,7 @@ public class CreditorsBudgetController : ControllerBase
     [HttpPost("expenditure-scenarios")]
     public async Task<IActionResult> CreateExpenditureScenario([FromBody] CreateExpenditureScenarioDto dto)
     {
-        var scenario = await _modellingService.CreateScenarioWithLines(dto.Name, dto.Description, dto.FinancialYearId, dto.BaseInflationPercent, dto.DemandAdjustmentPercent, dto.Justification, dto.ExpenditureCategoryIds);
+        var scenario = await _modellingService.CreateScenarioWithLines(dto.Name, dto.Description, dto.FinancialYearId, dto.BaseInflationPercent, dto.DemandAdjustmentPercent, dto.Justification, dto.ExpenditureCategoryIds, GetCurrentActor());
         return Ok(scenario.Id);
     }
 
@@ -160,9 +164,10 @@ public class CreditorsBudgetController : ControllerBase
         var scenario = await _db.ExpenditureScenarios.FindAsync(id);
         if (scenario == null) return NotFound();
         scenario.Status = CreditorApprovalStatus.Submitted;
-        _db.CreditorsBudgetApprovals.Add(new CreditorsBudgetApproval { EntityType = "ExpenditureScenario", EntityId = id, ApprovalType = CreditorApprovalType.Submit, Decision = ApprovalDecision.Submitted, DecidedBy = "system" });
+        var actor = GetCurrentActor();
+        _db.CreditorsBudgetApprovals.Add(new CreditorsBudgetApproval { EntityType = "ExpenditureScenario", EntityId = id, ApprovalType = CreditorApprovalType.Submit, Decision = ApprovalDecision.Submitted, DecidedBy = actor });
         await _db.SaveChangesAsync();
-        await _audit.LogAsync("ExpenditureScenario", id, "Submitted", "system", "Scenario submitted for approval");
+        await _audit.LogAsync("ExpenditureScenario", id, "Submitted", actor, "Scenario submitted for approval");
         return Ok();
     }
 
@@ -171,9 +176,10 @@ public class CreditorsBudgetController : ControllerBase
     {
         var scenario = await _db.ExpenditureScenarios.FindAsync(id);
         if (scenario == null) return NotFound();
+        var actor = GetCurrentActor();
         scenario.Status = CreditorApprovalStatus.Approved;
-        scenario.ApprovedBy = "CFO"; scenario.ApprovedOn = DateTime.UtcNow;
-        _db.CreditorsBudgetApprovals.Add(new CreditorsBudgetApproval { EntityType = "ExpenditureScenario", EntityId = id, ApprovalType = CreditorApprovalType.Approve, Decision = ApprovalDecision.Approved, Comment = dto?.Comment, DecidedBy = "CFO" });
+        scenario.ApprovedBy = actor; scenario.ApprovedOn = DateTime.UtcNow;
+        _db.CreditorsBudgetApprovals.Add(new CreditorsBudgetApproval { EntityType = "ExpenditureScenario", EntityId = id, ApprovalType = CreditorApprovalType.Approve, Decision = ApprovalDecision.Approved, Comment = dto?.Comment, DecidedBy = actor });
         await _db.SaveChangesAsync();
         return Ok();
     }
@@ -221,7 +227,7 @@ public class CreditorsBudgetController : ControllerBase
     public async Task<IActionResult> CreateCreditorCategory([FromBody] CreateCreditorCategoryDto dto)
     {
         if (!Enum.TryParse<CreditorCategoryType>(dto.Type, true, out var t)) return BadRequest("Invalid creditor category type");
-        var cat = new CreditorCategory { Name = dto.Name, Type = t, PaymentTermDays = dto.PaymentTermDays, InterestRate = dto.InterestRate, ChargesInterest = dto.ChargesInterest, InterestCalculationMethod = dto.InterestCalculationMethod };
+        var cat = new CreditorCategory { Name = dto.Name, Type = t, PaymentTermDays = dto.PaymentTermDays, InterestRate = dto.InterestRate, ChargesInterest = dto.ChargesInterest, InterestCalculationMethod = dto.InterestCalculationMethod, CreatedBy = GetCurrentActor() };
         _db.CreditorCategories.Add(cat);
         await _db.SaveChangesAsync();
         return Ok(cat.Id);
@@ -294,7 +300,7 @@ public class CreditorsBudgetController : ControllerBase
     [HttpPost("expenditure-projections/calculate")]
     public async Task<IActionResult> CalculateExpenditureProjections([FromBody] CalculateExpenditureDto dto)
     {
-        var projections = await _projectionService.CalculateProjections(dto.FinancialYearId, dto.ExpenditureScenarioId, dto.GrowthRateY2, dto.GrowthRateY3);
+        var projections = await _projectionService.CalculateProjections(dto.FinancialYearId, dto.ExpenditureScenarioId, dto.GrowthRateY2, dto.GrowthRateY3, GetCurrentActor());
         return Ok(new { count = projections.Count, totalExpenditure = projections.Sum(p => p.Year1Amount) });
     }
 
@@ -320,7 +326,7 @@ public class CreditorsBudgetController : ControllerBase
         var proj = await _db.ExpenditureProjections.FindAsync(id);
         if (proj == null) return NotFound();
         proj.Status = CreditorApprovalStatus.Submitted;
-        _db.CreditorsBudgetApprovals.Add(new CreditorsBudgetApproval { EntityType = "ExpenditureProjection", EntityId = id, ApprovalType = CreditorApprovalType.Submit, Decision = ApprovalDecision.Submitted, DecidedBy = "system" });
+        _db.CreditorsBudgetApprovals.Add(new CreditorsBudgetApproval { EntityType = "ExpenditureProjection", EntityId = id, ApprovalType = CreditorApprovalType.Submit, Decision = ApprovalDecision.Submitted, DecidedBy = GetCurrentActor() });
         await _db.SaveChangesAsync();
         return Ok();
     }
@@ -330,9 +336,10 @@ public class CreditorsBudgetController : ControllerBase
     {
         var proj = await _db.ExpenditureProjections.FindAsync(id);
         if (proj == null) return NotFound();
+        var actor = GetCurrentActor();
         proj.Status = CreditorApprovalStatus.Approved;
-        proj.ApprovedBy = "CFO"; proj.ApprovedOn = DateTime.UtcNow;
-        _db.CreditorsBudgetApprovals.Add(new CreditorsBudgetApproval { EntityType = "ExpenditureProjection", EntityId = id, ApprovalType = CreditorApprovalType.Approve, Decision = ApprovalDecision.Approved, Comment = dto?.Comment, DecidedBy = "CFO" });
+        proj.ApprovedBy = actor; proj.ApprovedOn = DateTime.UtcNow;
+        _db.CreditorsBudgetApprovals.Add(new CreditorsBudgetApproval { EntityType = "ExpenditureProjection", EntityId = id, ApprovalType = CreditorApprovalType.Approve, Decision = ApprovalDecision.Approved, Comment = dto?.Comment, DecidedBy = actor });
         await _db.SaveChangesAsync();
         return Ok();
     }
@@ -340,28 +347,30 @@ public class CreditorsBudgetController : ControllerBase
     [HttpPost("expenditure-projections/submit-all")]
     public async Task<IActionResult> SubmitAllExpenditureProjections([FromQuery] int financialYearId)
     {
+        var actor = GetCurrentActor();
         var projs = await _db.ExpenditureProjections.Where(p => p.FinancialYearId == financialYearId && p.Status == CreditorApprovalStatus.Draft).ToListAsync();
         foreach (var p in projs)
         {
             p.Status = CreditorApprovalStatus.Submitted;
-            _db.CreditorsBudgetApprovals.Add(new CreditorsBudgetApproval { EntityType = "ExpenditureProjection", EntityId = p.Id, ApprovalType = CreditorApprovalType.Submit, Decision = ApprovalDecision.Submitted, DecidedBy = "system" });
+            _db.CreditorsBudgetApprovals.Add(new CreditorsBudgetApproval { EntityType = "ExpenditureProjection", EntityId = p.Id, ApprovalType = CreditorApprovalType.Submit, Decision = ApprovalDecision.Submitted, DecidedBy = actor });
         }
         await _db.SaveChangesAsync();
-        await _audit.LogAsync("ExpenditureProjection", 0, "BulkSubmitted", "system", $"Submitted {projs.Count} projections for FY {financialYearId}");
+        await _audit.LogAsync("ExpenditureProjection", 0, "BulkSubmitted", actor, $"Submitted {projs.Count} projections for FY {financialYearId}");
         return Ok(new { updated = projs.Count });
     }
 
     [HttpPost("expenditure-projections/approve-all")]
     public async Task<IActionResult> ApproveAllExpenditureProjections([FromQuery] int financialYearId)
     {
+        var actor = GetCurrentActor();
         var projs = await _db.ExpenditureProjections.Where(p => p.FinancialYearId == financialYearId && p.Status == CreditorApprovalStatus.Submitted).ToListAsync();
         foreach (var p in projs)
         {
-            p.Status = CreditorApprovalStatus.Approved; p.ApprovedBy = "CFO"; p.ApprovedOn = DateTime.UtcNow;
-            _db.CreditorsBudgetApprovals.Add(new CreditorsBudgetApproval { EntityType = "ExpenditureProjection", EntityId = p.Id, ApprovalType = CreditorApprovalType.Approve, Decision = ApprovalDecision.Approved, Comment = "Bulk approved", DecidedBy = "CFO" });
+            p.Status = CreditorApprovalStatus.Approved; p.ApprovedBy = actor; p.ApprovedOn = DateTime.UtcNow;
+            _db.CreditorsBudgetApprovals.Add(new CreditorsBudgetApproval { EntityType = "ExpenditureProjection", EntityId = p.Id, ApprovalType = CreditorApprovalType.Approve, Decision = ApprovalDecision.Approved, Comment = "Bulk approved", DecidedBy = actor });
         }
         await _db.SaveChangesAsync();
-        await _audit.LogAsync("ExpenditureProjection", 0, "BulkApproved", "CFO", $"Approved {projs.Count} projections for FY {financialYearId}");
+        await _audit.LogAsync("ExpenditureProjection", 0, "BulkApproved", actor, $"Approved {projs.Count} projections for FY {financialYearId}");
         return Ok(new { updated = projs.Count });
     }
 
@@ -388,7 +397,7 @@ public class CreditorsBudgetController : ControllerBase
     [HttpPost("liabilities/generate")]
     public async Task<IActionResult> GenerateLiabilities([FromQuery] int financialYearId)
     {
-        var liabilities = await _liabilityService.GenerateLiabilities(financialYearId);
+        var liabilities = await _liabilityService.GenerateLiabilities(financialYearId, GetCurrentActor());
         return Ok(new { count = liabilities.Count, totalClosingBalance = liabilities.Sum(l => l.ClosingBalance) });
     }
 
@@ -407,7 +416,7 @@ public class CreditorsBudgetController : ControllerBase
     public async Task<IActionResult> CreateForecastAssumption([FromBody] CreateForecastAssumptionDto dto)
     {
         if (!Enum.TryParse<ForecastAssumptionType>(dto.AssumptionType, true, out var at)) return BadRequest("Invalid assumption type");
-        var assumption = new ForecastAssumption { Name = dto.Name, AssumptionType = at, FinancialYearId = dto.FinancialYearId, Year1Value = dto.Year1Value, Year2Value = dto.Year2Value, Year3Value = dto.Year3Value, Category = dto.Category, Justification = dto.Justification };
+        var assumption = new ForecastAssumption { Name = dto.Name, AssumptionType = at, FinancialYearId = dto.FinancialYearId, Year1Value = dto.Year1Value, Year2Value = dto.Year2Value, Year3Value = dto.Year3Value, Category = dto.Category, Justification = dto.Justification, CreatedBy = GetCurrentActor() };
         _db.ForecastAssumptions.Add(assumption);
         await _db.SaveChangesAsync();
         return Ok(assumption.Id);
@@ -424,7 +433,7 @@ public class CreditorsBudgetController : ControllerBase
         if (dto.Year3Value.HasValue) assumption.Year3Value = dto.Year3Value.Value;
         if (dto.Category != null) assumption.Category = dto.Category;
         if (dto.Justification != null) assumption.Justification = dto.Justification;
-        assumption.ModifiedBy = "system"; assumption.ModifiedOn = DateTime.UtcNow;
+        assumption.ModifiedBy = GetCurrentActor(); assumption.ModifiedOn = DateTime.UtcNow;
         assumption.Version++;
         await _db.SaveChangesAsync();
         return Ok();
@@ -457,7 +466,7 @@ public class CreditorsBudgetController : ControllerBase
     [HttpPost("generate-budget-strings")]
     public async Task<IActionResult> GenerateBudgetStrings([FromBody] GenerateBudgetStringsDto dto)
     {
-        var result = await _stringService.GenerateBudgetStrings(dto.BudgetVersionId, dto.FinancialYearId);
+        var result = await _stringService.GenerateBudgetStrings(dto.BudgetVersionId, dto.FinancialYearId, GetCurrentActor());
         return Ok(result);
     }
 

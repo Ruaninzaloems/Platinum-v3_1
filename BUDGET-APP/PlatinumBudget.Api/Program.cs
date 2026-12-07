@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using PlatinumBudget.Api.Data;
+using PlatinumBudget.Api.Integrations.ExternalBilling;
 using PlatinumBudget.Api.Services;
 
 // ---------- Global App Settings (../.env) ----------
@@ -95,6 +96,10 @@ builder.Services.AddScoped<EmsBudgetVersionService>();
 builder.Services.AddScoped<EmsBudgetConsumptionService>();
 builder.Services.AddScoped<EmsVirementService>();
 builder.Services.AddScoped<EmsNTValidationService>();
+builder.Services.AddScoped<CostReflectiveTariffService>();
+builder.Services.AddHttpContextAccessor();
+builder.Services.AddScoped<IActorProvider, HttpSessionActorProvider>();
+builder.Services.AddExternalBilling(builder.Configuration);
 builder.Services.AddHttpClient();
 
 builder.Services.AddCors(options =>
@@ -3502,6 +3507,187 @@ _ = Task.Run(async () =>
         );
     ";
     await db.Database.ExecuteSqlRawAsync(createConstTablesSql);
+
+    // ─── Billing Budget Enhancement: four new tables + two new BudgetString columns ───
+    await db.Database.ExecuteSqlRawAsync(@"
+        -- BudgetString staging gate (BILB4)
+        ALTER TABLE ""BudgetStrings"" ADD COLUMN IF NOT EXISTS ""IsPromoted"" BOOLEAN NOT NULL DEFAULT FALSE;
+        ALTER TABLE ""BudgetStrings"" ADD COLUMN IF NOT EXISTS ""BillingBudgetStringBatchId"" INTEGER;
+
+        -- Promote all pre-existing BillingBudget strings so they remain visible after the gate is active.
+        -- SourceModule is stored as a string (HasConversion<string>()) so compare against the text value.
+        UPDATE ""BudgetStrings"" SET ""IsPromoted"" = TRUE
+        WHERE ""SourceModule"" = 'BillingBudget' AND ""IsPromoted"" = FALSE AND ""BillingBudgetStringBatchId"" IS NULL;
+
+        CREATE TABLE IF NOT EXISTS ""BillingBudgetStringBatches"" (
+            ""Id""               SERIAL PRIMARY KEY,
+            ""BudgetVersionId""  INTEGER NOT NULL REFERENCES ""BudgetVersions""(""Id"") ON DELETE RESTRICT,
+            ""FinancialYearId""  INTEGER NOT NULL REFERENCES ""FinancialYears""(""Id"") ON DELETE RESTRICT,
+            ""StringsGenerated"" INTEGER NOT NULL DEFAULT 0,
+            ""StringsUpdated""   INTEGER NOT NULL DEFAULT 0,
+            ""Warnings""         JSONB NOT NULL DEFAULT '[]',
+            ""Status""           TEXT NOT NULL DEFAULT 'Draft',
+            ""GeneratedBy""      TEXT NOT NULL DEFAULT 'system',
+            ""GeneratedOn""      TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
+            ""SubmittedBy""      TEXT,
+            ""SubmittedOn""      TIMESTAMP WITH TIME ZONE,
+            ""ApprovedBy""       TEXT,
+            ""ApprovedOn""       TIMESTAMP WITH TIME ZONE,
+            ""RejectedBy""       TEXT,
+            ""RejectedOn""       TIMESTAMP WITH TIME ZONE,
+            ""Comment""          TEXT
+        );
+
+        CREATE TABLE IF NOT EXISTS ""CostReflectiveTariffModels"" (
+            ""Id""                      SERIAL PRIMARY KEY,
+            ""ServiceCategoryId""       INTEGER NOT NULL REFERENCES ""ServiceCategories""(""Id"") ON DELETE RESTRICT,
+            ""FinancialYearId""         INTEGER NOT NULL REFERENCES ""FinancialYears""(""Id"") ON DELETE RESTRICT,
+            ""BaseYearCustomers""       INTEGER NOT NULL DEFAULT 0,
+            ""NewYearCustomers""        INTEGER NOT NULL DEFAULT 0,
+            ""BaseYearVolume""          NUMERIC(18,4) NOT NULL DEFAULT 0,
+            ""NewYearVolume""           NUMERIC(18,4) NOT NULL DEFAULT 0,
+            ""ReturnFlowPercent""       NUMERIC(5,2),
+            ""WastewaterTreatedVolume"" NUMERIC(18,4),
+            ""NetworkDemandKva""        NUMERIC(18,4),
+            ""ExpenditureRequired""     NUMERIC(18,2) NOT NULL DEFAULT 0,
+            ""GrantAllocated""          NUMERIC(18,2) NOT NULL DEFAULT 0,
+            ""NetRevenueRequired""      NUMERIC(18,2) NOT NULL DEFAULT 0,
+            ""FixedCostPerCustomer""    NUMERIC(18,4) NOT NULL DEFAULT 0,
+            ""VariableCostPerUnit""     NUMERIC(18,4) NOT NULL DEFAULT 0,
+            ""TariffRevenueRequired""   NUMERIC(18,2) NOT NULL DEFAULT 0,
+            ""RevenueGap""             NUMERIC(18,2) NOT NULL DEFAULT 0,
+            ""IsAffordable""           BOOLEAN NOT NULL DEFAULT TRUE,
+            ""AffordabilityNote""      TEXT,
+            ""Status""                 TEXT NOT NULL DEFAULT 'Draft',
+            ""CreatedBy""              TEXT NOT NULL DEFAULT 'system',
+            ""CreatedOn""              TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
+            ""ModifiedBy""             TEXT,
+            ""ModifiedOn""             TIMESTAMP WITH TIME ZONE
+        );
+        CREATE UNIQUE INDEX IF NOT EXISTS ""IX_CostReflectiveTariffModels_Svc_FY""
+            ON ""CostReflectiveTariffModels"" (""ServiceCategoryId"", ""FinancialYearId"");
+
+        CREATE TABLE IF NOT EXISTS ""TariffImplementationPlans"" (
+            ""Id""                        SERIAL PRIMARY KEY,
+            ""CostReflectiveTariffModelId"" INTEGER NOT NULL REFERENCES ""CostReflectiveTariffModels""(""Id"") ON DELETE CASCADE,
+            ""PhaseNumber""               INTEGER NOT NULL,
+            ""PhaseYear""                 INTEGER NOT NULL,
+            ""InterimTariff""             NUMERIC(18,4) NOT NULL DEFAULT 0,
+            ""TargetTariff""              NUMERIC(18,4) NOT NULL DEFAULT 0,
+            ""AffordabilityJustification"" TEXT NOT NULL DEFAULT '',
+            ""CreatedBy""                TEXT NOT NULL DEFAULT 'system',
+            ""CreatedOn""                TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW()
+        );
+
+        CREATE TABLE IF NOT EXISTS ""PropertyRatesProjections"" (
+            ""Id""                  SERIAL PRIMARY KEY,
+            ""FinancialYearId""     INTEGER NOT NULL REFERENCES ""FinancialYears""(""Id"") ON DELETE RESTRICT,
+            ""BudgetVersionId""     INTEGER REFERENCES ""BudgetVersions""(""Id""),
+            ""ServiceCategoryId""   INTEGER NOT NULL REFERENCES ""ServiceCategories""(""Id"") ON DELETE RESTRICT,
+            ""PropertyCategory""    TEXT NOT NULL DEFAULT 'Residential',
+            ""NumberOfProperties""  INTEGER NOT NULL DEFAULT 0,
+            ""AvgRatableValue""     NUMERIC(18,2) NOT NULL DEFAULT 0,
+            ""TariffRatePerThousand"" NUMERIC(18,6) NOT NULL DEFAULT 0,
+            ""Exemptions""          NUMERIC(18,2) NOT NULL DEFAULT 0,
+            ""Rebates""             NUMERIC(18,2) NOT NULL DEFAULT 0,
+            ""GrossRevenue""        NUMERIC(18,2) NOT NULL DEFAULT 0,
+            ""NetRevenue""          NUMERIC(18,2) NOT NULL DEFAULT 0,
+            ""Year1Amount""         NUMERIC(18,2) NOT NULL DEFAULT 0,
+            ""Year2Amount""         NUMERIC(18,2) NOT NULL DEFAULT 0,
+            ""Year3Amount""         NUMERIC(18,2) NOT NULL DEFAULT 0,
+            ""M1""                  NUMERIC(18,2) NOT NULL DEFAULT 0,
+            ""M2""                  NUMERIC(18,2) NOT NULL DEFAULT 0,
+            ""M3""                  NUMERIC(18,2) NOT NULL DEFAULT 0,
+            ""M4""                  NUMERIC(18,2) NOT NULL DEFAULT 0,
+            ""M5""                  NUMERIC(18,2) NOT NULL DEFAULT 0,
+            ""M6""                  NUMERIC(18,2) NOT NULL DEFAULT 0,
+            ""M7""                  NUMERIC(18,2) NOT NULL DEFAULT 0,
+            ""M8""                  NUMERIC(18,2) NOT NULL DEFAULT 0,
+            ""M9""                  NUMERIC(18,2) NOT NULL DEFAULT 0,
+            ""M10""                 NUMERIC(18,2) NOT NULL DEFAULT 0,
+            ""M11""                 NUMERIC(18,2) NOT NULL DEFAULT 0,
+            ""M12""                 NUMERIC(18,2) NOT NULL DEFAULT 0,
+            ""ScoaItemId""          INTEGER REFERENCES ""ScoaItems""(""Id""),
+            ""ScoaFundId""          INTEGER REFERENCES ""ScoaFunds""(""Id""),
+            ""ScoaFunctionId""      INTEGER REFERENCES ""ScoaFunctions""(""Id""),
+            ""ScoaProjectId""       INTEGER REFERENCES ""ScoaProjects""(""Id""),
+            ""ScoaRegionId""        INTEGER REFERENCES ""ScoaRegions""(""Id""),
+            ""ScoaCostingId""       INTEGER REFERENCES ""ScoaCostings""(""Id""),
+            ""ScoaMscId""           INTEGER REFERENCES ""ScoaMscs""(""Id""),
+            ""Status""              TEXT NOT NULL DEFAULT 'Draft',
+            ""ApprovedBy""          TEXT,
+            ""ApprovedOn""          TIMESTAMP WITH TIME ZONE,
+            ""ReturnedForCorrectionOn"" TIMESTAMP WITH TIME ZONE,
+            ""CreatedBy""           TEXT NOT NULL DEFAULT 'system',
+            ""CreatedOn""           TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
+            ""ModifiedBy""          TEXT,
+            ""ModifiedOn""          TIMESTAMP WITH TIME ZONE
+        );
+        CREATE UNIQUE INDEX IF NOT EXISTS ""IX_PropertyRatesProjections_Key""
+            ON ""PropertyRatesProjections"" (""FinancialYearId"", ""ServiceCategoryId"", ""PropertyCategory"")
+            WHERE ""Status"" != 'Approved';
+    ");
+
+    // ── ScenarioComparisonSnapshot (MFMA §17 tariff scenario auditability) ──
+    await db.Database.ExecuteSqlRawAsync(@"
+        CREATE TABLE IF NOT EXISTS ""ScenarioComparisonSnapshots"" (
+            ""Id""                      SERIAL PRIMARY KEY,
+            ""TariffScenarioId""        INTEGER NOT NULL REFERENCES ""TariffScenarios""(""Id"") ON DELETE CASCADE,
+            ""SnapshotOn""              TIMESTAMP NOT NULL DEFAULT NOW(),
+            ""SnapshotBy""              VARCHAR(200) NOT NULL DEFAULT 'system',
+            ""BaseIncreasePercentage""  NUMERIC(5,2) NOT NULL DEFAULT 0,
+            ""TotalCurrentRevenue""     NUMERIC(18,2) NOT NULL DEFAULT 0,
+            ""TotalProjectedRevenue""   NUMERIC(18,2) NOT NULL DEFAULT 0,
+            ""TotalVariance""           NUMERIC(18,2) NOT NULL DEFAULT 0,
+            ""TotalVariancePercent""    NUMERIC(8,2)  NOT NULL DEFAULT 0,
+            ""MaterialShiftCount""      INTEGER NOT NULL DEFAULT 0
+        );
+
+        CREATE INDEX IF NOT EXISTS ""IX_ScenarioComparisonSnapshots_ScenarioId""
+            ON ""ScenarioComparisonSnapshots"" (""TariffScenarioId"");
+
+        CREATE TABLE IF NOT EXISTS ""ScenarioComparisonSnapshotLines"" (
+            ""Id""                          SERIAL PRIMARY KEY,
+            ""ScenarioComparisonSnapshotId"" INTEGER NOT NULL
+                REFERENCES ""ScenarioComparisonSnapshots""(""Id"") ON DELETE CASCADE,
+            ""ServiceCategoryId""           INTEGER NOT NULL,
+            ""ServiceCategoryName""         VARCHAR(200) NOT NULL DEFAULT '',
+            ""CurrentUnitRate""             NUMERIC(18,4) NOT NULL DEFAULT 0,
+            ""CurrentBasicCharge""          NUMERIC(18,4) NOT NULL DEFAULT 0,
+            ""ProjectedUnitRate""           NUMERIC(18,4) NOT NULL DEFAULT 0,
+            ""ProjectedBasicCharge""        NUMERIC(18,4) NOT NULL DEFAULT 0,
+            ""CurrentRevenue""              NUMERIC(18,2) NOT NULL DEFAULT 0,
+            ""ProjectedRevenue""            NUMERIC(18,2) NOT NULL DEFAULT 0,
+            ""VarianceAmount""              NUMERIC(18,2) NOT NULL DEFAULT 0,
+            ""VariancePercent""             NUMERIC(8,2)  NOT NULL DEFAULT 0,
+            ""IsMaterialShift""             BOOLEAN NOT NULL DEFAULT FALSE
+        );
+    ");
+
+    // ── ScenarioComparisonSnapshot schema upgrade: re-push archiving (idempotent) ──
+    // IsArchived: marks a snapshot superseded by a subsequent push-to-draft.
+    // ArchivedOn: timestamp when archiving occurred; NULL for the active snapshot.
+    await db.Database.ExecuteSqlRawAsync(@"
+        ALTER TABLE ""ScenarioComparisonSnapshots""
+            ADD COLUMN IF NOT EXISTS ""IsArchived"" BOOLEAN NOT NULL DEFAULT FALSE;
+        ALTER TABLE ""ScenarioComparisonSnapshots""
+            ADD COLUMN IF NOT EXISTS ""ArchivedOn"" TIMESTAMP NULL;
+    ");
+
+    // ── BILB4-G: Stale-projection guard timestamps (idempotent) ──────────────
+    // ReturnedForCorrectionOn is stamped when a projection transitions to
+    // ReturnedForCorrection. ApproveBudgetStringBatch uses it to distinguish
+    // projections returned after batch generation (genuine sources) from those
+    // already returned before generation (never sources — safe to ignore).
+    // RevenueProjections is EF-managed (EnsureCreated covers fresh installs).
+    // PropertyRatesProjections is raw-SQL-created; the column is in the CREATE
+    // TABLE above, but existing databases need this ALTER TABLE upgrade.
+    await db.Database.ExecuteSqlRawAsync(@"
+        ALTER TABLE ""RevenueProjections""
+            ADD COLUMN IF NOT EXISTS ""ReturnedForCorrectionOn"" TIMESTAMP WITH TIME ZONE;
+        ALTER TABLE ""PropertyRatesProjections""
+            ADD COLUMN IF NOT EXISTS ""ReturnedForCorrectionOn"" TIMESTAMP WITH TIME ZONE;
+    ");
 
     await db.Database.ExecuteSqlRawAsync(@"
         CREATE TABLE IF NOT EXISTS ""Const_ProjectType"" (

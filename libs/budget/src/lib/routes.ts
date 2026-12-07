@@ -41,6 +41,7 @@ export const BUDGET_ROUTES: Routes = [
   { path: 'billing/consumers', loadComponent: () => import('./pages/billing/consumers/consumers.page').then(m => m.ConsumersPage) },
   { path: 'billing/revenue', loadComponent: () => import('./pages/billing/revenue/revenue.page').then(m => m.RevenuePage) },
   { path: 'billing/rebates', loadComponent: () => import('./pages/billing/rebates/rebates.page').then(m => m.RebatesPage) },
+  { path: 'billing/property-rates', loadComponent: () => import('./pages/billing/property-rates/property-rates.page').then(m => m.PropertyRatesPage) },
   { path: 'billing/draft-budget', loadComponent: () => import('./pages/billing/draft-budget/draft-budget.page').then(m => m.DraftBudgetPage) },
   { path: 'creditors/expenditure', loadComponent: () => import('./pages/creditors/expenditure/expenditure.page').then(m => m.ExpenditurePage) },
   { path: 'creditors/scenarios', loadComponent: () => import('./pages/creditors/scenarios/scenarios.page').then(m => m.CreditorscenariosPage) },

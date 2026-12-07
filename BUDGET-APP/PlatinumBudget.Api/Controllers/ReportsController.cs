@@ -29,6 +29,8 @@ public class ReportsController : ControllerBase
             .AsQueryable();
 
         if (versionId.HasValue) query = query.Where(s => s.BudgetVersionId == versionId.Value);
+        // BILB4: Only include promoted BillingBudget strings to avoid double-counting staged drafts
+        query = query.Where(s => s.SourceModule != SourceModule.BillingBudget || s.IsPromoted);
 
         var strings = await query.ToListAsync();
         var revenueItemCodes = new[] { "1100", "1200", "1300", "1400", "1500", "1600", "1700", "1800", "1900", "2000" };
@@ -59,6 +61,8 @@ public class ReportsController : ControllerBase
             .AsQueryable();
 
         if (versionId.HasValue) query = query.Where(s => s.BudgetVersionId == versionId.Value);
+        // BILB4: Only include promoted BillingBudget strings
+        query = query.Where(s => s.SourceModule != SourceModule.BillingBudget || s.IsPromoted);
 
         var strings = await query.ToListAsync();
         var revenueItemCodes = new[] { "1100", "1200", "1300", "1400", "1500", "1600", "1700", "1800", "1900", "2000" };
@@ -100,6 +104,8 @@ public class ReportsController : ControllerBase
             .AsQueryable();
 
         if (versionId.HasValue) query = query.Where(s => s.BudgetVersionId == versionId.Value);
+        // BILB4: Only include promoted BillingBudget strings in the export
+        query = query.Where(s => s.SourceModule != SourceModule.BillingBudget || s.IsPromoted);
 
         var strings = await query.OrderBy(s => s.ScoaItem.Code).ToListAsync();
 
@@ -128,6 +134,8 @@ public class ReportsController : ControllerBase
             .Include(s => s.ScoaProjectNav).Include(s => s.ScoaRegion)
             .Include(s => s.ScoaCosting).Include(s => s.ScoaMsc)
             .Where(s => s.BudgetVersion.FinancialYearId == financialYearId)
+            // BILB4: Only export promoted BillingBudget strings to prevent staging leaks
+            .Where(s => s.SourceModule != SourceModule.BillingBudget || s.IsPromoted)
             .AsQueryable();
 
         var strings = await query.OrderBy(s => s.ScoaItem.Code).ToListAsync();
@@ -210,8 +218,9 @@ public class ReportsController : ControllerBase
             v.Id,
             v.VersionName,
             v.Status.ToString(),
-            v.BudgetStrings.Sum(s => s.Year1Amount),
-            v.BudgetStrings.Count,
+            // BILB4: Only sum/count promoted BillingBudget strings to avoid staging double-counts
+            v.BudgetStrings.Where(s => s.SourceModule != SourceModule.BillingBudget || s.IsPromoted).Sum(s => s.Year1Amount),
+            v.BudgetStrings.Count(s => s.SourceModule != SourceModule.BillingBudget || s.IsPromoted),
             v.CreatedBy,
             v.CreatedOn,
             v.CouncilAdoptionDate,

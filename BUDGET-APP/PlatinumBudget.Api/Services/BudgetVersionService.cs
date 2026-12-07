@@ -27,6 +27,7 @@ public class BudgetVersionService
         if (type.HasValue) query = query.Where(v => v.VersionType == type.Value);
         if (status.HasValue) query = query.Where(v => v.Status == status.Value);
 
+        // BILB4: Count/sum only promoted BillingBudget strings so staging rows are invisible to callers
         return await query.OrderByDescending(v => v.CreatedOn).Select(v => new BudgetVersionSummaryDto(
             v.Id,
             v.FinancialYear.YearCode,
@@ -41,10 +42,10 @@ public class BudgetVersionService
             v.LockedOn,
             v.CreatedBy,
             v.CreatedOn,
-            v.BudgetStrings.Count,
-            v.BudgetStrings.Sum(s => s.Year1Amount),
-            v.BudgetStrings.Sum(s => s.Year2Amount),
-            v.BudgetStrings.Sum(s => s.Year3Amount)
+            v.BudgetStrings.Count(s => s.SourceModule != SourceModule.BillingBudget || s.IsPromoted),
+            v.BudgetStrings.Where(s => s.SourceModule != SourceModule.BillingBudget || s.IsPromoted).Sum(s => s.Year1Amount),
+            v.BudgetStrings.Where(s => s.SourceModule != SourceModule.BillingBudget || s.IsPromoted).Sum(s => s.Year2Amount),
+            v.BudgetStrings.Where(s => s.SourceModule != SourceModule.BillingBudget || s.IsPromoted).Sum(s => s.Year3Amount)
         )).ToListAsync();
     }
 
@@ -62,9 +63,11 @@ public class BudgetVersionService
         var revenueItems = new[] { "1100", "1200", "1300", "1400", "1500", "1600", "1700", "1800", "1900", "2000" };
         var capitalItems = new[] { "7000", "8000" };
 
-        var revenue = v.BudgetStrings.Where(s => revenueItems.Contains(s.ScoaItem.Code)).Sum(s => s.Year1Amount);
-        var capital = v.BudgetStrings.Where(s => capitalItems.Contains(s.ScoaItem.Code)).Sum(s => s.Year1Amount);
-        var totalY1 = v.BudgetStrings.Sum(s => s.Year1Amount);
+        // BILB4: Only include promoted BillingBudget strings in version detail totals
+        var activeStrings = v.BudgetStrings.Where(s => s.SourceModule != SourceModule.BillingBudget || s.IsPromoted).ToList();
+        var revenue = activeStrings.Where(s => revenueItems.Contains(s.ScoaItem.Code)).Sum(s => s.Year1Amount);
+        var capital = activeStrings.Where(s => capitalItems.Contains(s.ScoaItem.Code)).Sum(s => s.Year1Amount);
+        var totalY1 = activeStrings.Sum(s => s.Year1Amount);
         var expenditure = totalY1 - revenue;
 
         return new BudgetVersionDetailDto(
@@ -83,13 +86,13 @@ public class BudgetVersionService
             v.LockedOn,
             v.CreatedBy,
             v.CreatedOn,
-            v.BudgetStrings.Count,
+            activeStrings.Count,
             revenue,
             expenditure,
             capital,
             totalY1,
-            v.BudgetStrings.Sum(s => s.Year2Amount),
-            v.BudgetStrings.Sum(s => s.Year3Amount),
+            activeStrings.Sum(s => s.Year2Amount),
+            activeStrings.Sum(s => s.Year3Amount),
             v.Approvals.OrderBy(a => a.Timestamp).Select(a => new ApprovalDto(
                 a.Id, a.EntityType.ToString(), a.Step, null, a.Decision.ToString(), a.Comment, a.UserId, a.UserName, a.Timestamp
             )).ToList()
@@ -258,7 +261,8 @@ public class BudgetVersionService
         _db.BudgetVersions.Add(clone);
         await _db.SaveChangesAsync();
 
-        foreach (var s in source.BudgetStrings)
+        // BILB4: Only clone promoted BillingBudget strings (staged strings belong to the original batch workflow)
+        foreach (var s in source.BudgetStrings.Where(s => s.SourceModule != SourceModule.BillingBudget || s.IsPromoted))
         {
             _db.BudgetStrings.Add(new BudgetString
             {
@@ -303,8 +307,9 @@ public class BudgetVersionService
 
         string SegKey(BudgetString s) => $"{s.ScoaItemId}-{s.ScoaFundId}-{s.ScoaFunctionId}-{s.ScoaProjectId}-{s.ScoaRegionId}-{s.ScoaCostingId}-{s.ScoaMscId}";
 
-        var aDict = vA.BudgetStrings.GroupBy(SegKey).ToDictionary(g => g.Key, g => g.First());
-        var bDict = vB.BudgetStrings.GroupBy(SegKey).ToDictionary(g => g.Key, g => g.First());
+        // BILB4: Diff only promoted BillingBudget strings to avoid comparing draft staging rows
+        var aDict = vA.BudgetStrings.Where(s => s.SourceModule != SourceModule.BillingBudget || s.IsPromoted).GroupBy(SegKey).ToDictionary(g => g.Key, g => g.First());
+        var bDict = vB.BudgetStrings.Where(s => s.SourceModule != SourceModule.BillingBudget || s.IsPromoted).GroupBy(SegKey).ToDictionary(g => g.Key, g => g.First());
         var allKeys = aDict.Keys.Union(bDict.Keys).ToList();
 
         var lines = new List<DiffLineDto>();
@@ -336,9 +341,9 @@ public class BudgetVersionService
 
         return new VersionDiffDto(
             idA, vA.VersionName, idB, vB.VersionName,
-            vA.BudgetStrings.Sum(s => s.Year1Amount),
-            vB.BudgetStrings.Sum(s => s.Year1Amount),
-            vB.BudgetStrings.Sum(s => s.Year1Amount) - vA.BudgetStrings.Sum(s => s.Year1Amount),
+            aDict.Values.Sum(s => s.Year1Amount),
+            bDict.Values.Sum(s => s.Year1Amount),
+            bDict.Values.Sum(s => s.Year1Amount) - aDict.Values.Sum(s => s.Year1Amount),
             added, removed, modified, lines
         );
     }

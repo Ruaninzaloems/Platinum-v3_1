@@ -3,8 +3,9 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { MatIconModule } from '@angular/material/icon';
 import { MatButtonModule } from '@angular/material/button';
+import { HttpErrorResponse } from '@angular/common/http';
 import { ApiService } from '../../../core/services/api.service';
-import { TariffScenarioSummary, TariffScenario, ScenarioComparison, ServiceCategory, FinancialYear } from '../../../core/models/budget.models';
+import { TariffScenarioSummary, TariffScenario, ScenarioComparison, ScenarioComparisonSnapshot, ServiceCategory, FinancialYear } from '../../../core/models/budget.models';
 
 @Component({
   selector: 'app-scenarios-page',
@@ -177,6 +178,12 @@ import { TariffScenarioSummary, TariffScenario, ScenarioComparison, ServiceCateg
           <div class="wpb-loading" *ngIf="electricityBudgetLoading">
             <mat-icon>hourglass_empty</mat-icon> Loading Electricity project budget…
           </div>
+          <div class="wpb-load-error" *ngIf="!electricityBudgetLoading && electricityBudgetLoadError">
+            <mat-icon>error_outline</mat-icon> Could not load the Electricity project budget.
+            <button mat-stroked-button class="retry-btn" (click)="viewScenario(selectedScenario!.id)">
+              <mat-icon>refresh</mat-icon> Retry
+            </button>
+          </div>
 
           <!-- Property Rates Project Budget Section -->
           <div class="wpb-section wpb-property-rates" *ngIf="propertyRatesProjectBudget">
@@ -339,6 +346,12 @@ import { TariffScenarioSummary, TariffScenario, ScenarioComparison, ServiceCateg
           <div class="wpb-loading" *ngIf="sanitationBudgetLoading">
             <mat-icon>hourglass_empty</mat-icon> Loading Sanitation project budget…
           </div>
+          <div class="wpb-load-error" *ngIf="!sanitationBudgetLoading && sanitationBudgetLoadError">
+            <mat-icon>error_outline</mat-icon> Could not load the Sanitation project budget.
+            <button mat-stroked-button class="retry-btn" (click)="viewScenario(selectedScenario!.id)">
+              <mat-icon>refresh</mat-icon> Retry
+            </button>
+          </div>
 
           <!-- Water Project Budget Section -->
           <div class="wpb-section" *ngIf="waterProjectBudget">
@@ -393,6 +406,110 @@ import { TariffScenarioSummary, TariffScenario, ScenarioComparison, ServiceCateg
           <div class="wpb-loading" *ngIf="waterBudgetLoading">
             <mat-icon>hourglass_empty</mat-icon> Loading Water project budget…
           </div>
+          <div class="wpb-load-error" *ngIf="!waterBudgetLoading && waterBudgetLoadError">
+            <mat-icon>error_outline</mat-icon> Could not load the Water project budget.
+            <button mat-stroked-button class="retry-btn" (click)="viewScenario(selectedScenario!.id)">
+              <mat-icon>refresh</mat-icon> Retry
+            </button>
+          </div>
+
+          <!-- Comparison Snapshot Section -->
+          <div class="snapshot-section" *ngIf="comparisonSnapshot">
+            <div class="snapshot-header">
+              <mat-icon>history</mat-icon>
+              <span>Comparison Snapshot — captured at Push to Draft</span>
+              <button class="btn-download-pdf" (click)="downloadSnapshotPdf()" [disabled]="downloadingPdf" title="Download PDF for council submission">
+                <mat-icon>picture_as_pdf</mat-icon>
+                {{downloadingPdf ? 'Generating…' : 'Download PDF'}}
+              </button>
+            </div>
+            <div class="pdf-error" *ngIf="pdfError">
+              <mat-icon>error_outline</mat-icon> {{pdfError}}
+            </div>
+            <div class="snapshot-meta">
+              <div class="snapshot-meta-item">
+                <span class="snapshot-meta-label">Promoted by</span>
+                <span class="snapshot-meta-value">{{comparisonSnapshot.snapshotBy}}</span>
+              </div>
+              <div class="snapshot-meta-item">
+                <span class="snapshot-meta-label">Captured on</span>
+                <span class="snapshot-meta-value">{{comparisonSnapshot.snapshotOn | date:'d MMM y, HH:mm'}}</span>
+              </div>
+              <div class="snapshot-meta-item">
+                <span class="snapshot-meta-label">Base Increase</span>
+                <span class="snapshot-meta-value pct-badge">{{comparisonSnapshot.baseIncreasePercentage | number:'1.1-1'}}%</span>
+              </div>
+            </div>
+            <div class="snapshot-totals">
+              <div class="snapshot-total-card">
+                <div class="snapshot-total-label">Current Revenue</div>
+                <div class="snapshot-total-value">{{formatCurrency(comparisonSnapshot.totalCurrentRevenue)}}</div>
+              </div>
+              <div class="snapshot-total-card">
+                <div class="snapshot-total-label">Projected Revenue</div>
+                <div class="snapshot-total-value text-green">{{formatCurrency(comparisonSnapshot.totalProjectedRevenue)}}</div>
+              </div>
+              <div class="snapshot-total-card">
+                <div class="snapshot-total-label">Total Variance</div>
+                <div class="snapshot-total-value" [ngClass]="comparisonSnapshot.totalVariance >= 0 ? 'text-green' : 'text-red'">
+                  {{formatCurrency(comparisonSnapshot.totalVariance)}}
+                  <span class="snapshot-varpct">({{comparisonSnapshot.totalVariancePercent | number:'1.1-1'}}%)</span>
+                </div>
+              </div>
+              <div class="snapshot-total-card" *ngIf="comparisonSnapshot.materialShiftCount > 0">
+                <div class="snapshot-total-label">Material Shifts</div>
+                <div class="snapshot-total-value text-amber">{{comparisonSnapshot.materialShiftCount}} service(s)</div>
+              </div>
+            </div>
+            <table class="data-table" *ngIf="comparisonSnapshot.lines.length">
+              <thead>
+                <tr>
+                  <th>Service</th>
+                  <th class="text-right">Current Rate</th>
+                  <th class="text-right">Projected Rate</th>
+                  <th class="text-right">Current Basic Charge</th>
+                  <th class="text-right">Projected Basic Charge</th>
+                  <th class="text-right">Current Revenue</th>
+                  <th class="text-right">Projected Revenue</th>
+                  <th class="text-right">Variance %</th>
+                  <th class="text-center">Flag</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr *ngFor="let line of comparisonSnapshot.lines" [class.snapshot-material-row]="line.isMaterialShift">
+                  <td class="fw-600">
+                    {{line.serviceCategoryName}}
+                    <span *ngIf="line.isMaterialShift" class="material-badge">Material</span>
+                  </td>
+                  <td class="text-right mono">{{formatCurrency(line.currentUnitRate)}}</td>
+                  <td class="text-right mono">{{formatCurrency(line.projectedUnitRate)}}</td>
+                  <td class="text-right mono">{{formatCurrency(line.currentBasicCharge)}}</td>
+                  <td class="text-right mono">{{formatCurrency(line.projectedBasicCharge)}}</td>
+                  <td class="text-right mono">{{formatCurrency(line.currentRevenue)}}</td>
+                  <td class="text-right mono">{{formatCurrency(line.projectedRevenue)}}</td>
+                  <td class="text-right mono" [ngClass]="line.variancePercent >= 0 ? 'text-green' : 'text-red'">
+                    {{line.variancePercent | number:'1.1-1'}}%
+                  </td>
+                  <td class="text-center">
+                    <mat-icon *ngIf="line.isMaterialShift" class="material-flag-icon" title="Material shift">warning</mat-icon>
+                    <mat-icon *ngIf="!line.isMaterialShift" class="ok-flag-icon" title="Within normal range">check_circle</mat-icon>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="wpb-loading" *ngIf="snapshotLoading">
+            <mat-icon>hourglass_empty</mat-icon> Loading comparison snapshot…
+          </div>
+          <div class="snapshot-none" *ngIf="!snapshotLoading && !comparisonSnapshot && !snapshotLoadError">
+            <mat-icon>info_outline</mat-icon> No comparison snapshot yet — it will be captured when this scenario is pushed to draft.
+          </div>
+          <div class="snapshot-error" *ngIf="!snapshotLoading && snapshotLoadError">
+            <mat-icon>error_outline</mat-icon> Could not load the comparison snapshot.
+            <button mat-stroked-button class="retry-btn" (click)="reloadSnapshot()">
+              <mat-icon>refresh</mat-icon> Retry
+            </button>
+          </div>
         </div>
       </div>
 
@@ -410,7 +527,7 @@ import { TariffScenarioSummary, TariffScenario, ScenarioComparison, ServiceCateg
               <div class="comp-variance" [ngClass]="c.totalVariancePercent >= 0 ? 'text-green' : 'text-red'">{{c.totalVariancePercent | number:'1.1-1'}}%</div>
             </div>
           </div>
-          <table class="data-table" *ngIf="comparison.serviceComparisons?.length">
+          <table class="data-table" *ngIf="comparison.serviceComparisons.length">
             <thead>
               <tr>
                 <th>Service</th>
@@ -731,34 +848,98 @@ import { TariffScenarioSummary, TariffScenario, ScenarioComparison, ServiceCateg
     .push-result-msg { display: flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 600; color: #166534; background: #dcfce7; border: 1px solid #86efac; border-radius: 6px; padding: 4px 10px; }
     .push-result-msg mat-icon { font-size: 15px; width: 15px; height: 15px; }
     .push-result-error { color: #991b1b; background: #fee2e2; border-color: #fca5a5; }
+    .snapshot-section { margin-top: 24px; border: 1px solid #e2e8f0; border-radius: 10px; overflow: hidden; }
+    .snapshot-header { display: flex; align-items: center; gap: 10px; padding: 12px 18px; background: linear-gradient(135deg, #1e3a5f 0%, #2d5282 100%); color: white; font-size: 14px; font-weight: 600; }
+    .btn-download-pdf { margin-left: auto; display: flex; align-items: center; gap: 5px; padding: 6px 14px; background: rgba(255,255,255,0.15); color: white; border: 1px solid rgba(255,255,255,0.35); border-radius: 6px; font-size: 12px; font-weight: 600; cursor: pointer; transition: background 0.15s; }
+    .btn-download-pdf:hover:not(:disabled) { background: rgba(255,255,255,0.28); }
+    .btn-download-pdf:disabled { opacity: 0.55; cursor: not-allowed; }
+    .btn-download-pdf mat-icon { font-size: 16px; width: 16px; height: 16px; }
+    .pdf-error { display: flex; align-items: center; gap: 6px; padding: 6px 18px; background: #fef2f2; color: #991b1b; font-size: 12px; font-weight: 500; border-top: 1px solid #fecaca; }
+    .pdf-error mat-icon { font-size: 15px; width: 15px; height: 15px; }
+    .snapshot-header mat-icon { font-size: 18px; width: 18px; height: 18px; }
+    .snapshot-meta { display: flex; flex-wrap: wrap; gap: 24px; padding: 14px 18px; background: #f8fafc; border-bottom: 1px solid #e2e8f0; }
+    .snapshot-meta-item { display: flex; flex-direction: column; gap: 2px; }
+    .snapshot-meta-label { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; color: #94a3b8; }
+    .snapshot-meta-value { font-size: 13px; font-weight: 600; color: #1e293b; }
+    .snapshot-totals { display: flex; flex-wrap: wrap; gap: 12px; padding: 14px 18px; background: #f1f5f9; border-bottom: 1px solid #e2e8f0; }
+    .snapshot-total-card { background: white; border: 1px solid #e2e8f0; border-radius: 8px; padding: 10px 16px; min-width: 160px; }
+    .snapshot-total-label { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; color: #94a3b8; margin-bottom: 4px; }
+    .snapshot-total-value { font-size: 15px; font-weight: 700; color: #1e293b; font-family: monospace; }
+    .snapshot-varpct { font-size: 12px; font-weight: 600; margin-left: 4px; }
+    .snapshot-material-row { background: #fffbeb; }
+    .material-badge { display: inline-block; margin-left: 6px; padding: 1px 7px; background: #fef3c7; color: #92400e; border: 1px solid #fcd34d; border-radius: 10px; font-size: 10px; font-weight: 700; letter-spacing: 0.03em; vertical-align: middle; }
+    .material-flag-icon { color: #f59e0b; font-size: 18px; width: 18px; height: 18px; }
+    .ok-flag-icon { color: #22c55e; font-size: 18px; width: 18px; height: 18px; }
+    .snapshot-none { display: flex; align-items: center; gap: 8px; font-size: 13px; color: #94a3b8; padding: 20px 0; margin-top: 16px; border-top: 1px solid #f1f5f9; }
+    .snapshot-none mat-icon { font-size: 18px; width: 18px; height: 18px; }
+    .snapshot-error { display: flex; align-items: center; gap: 8px; font-size: 13px; color: #ef4444; padding: 20px 0; margin-top: 16px; border-top: 1px solid #f1f5f9; }
+    .snapshot-error mat-icon { font-size: 18px; width: 18px; height: 18px; }
+    .text-amber { color: #d97706; }
   `]
 })
 export class ScenariosPage implements OnInit {
   scenarios: TariffScenarioSummary[] = [];
+
   selectedScenario: TariffScenario | null = null;
+
   waterProjectBudget: any = null;
+
   waterBudgetLoading = false;
+
+  waterBudgetLoadError = false;
+
   electricityProjectBudget: any = null;
+
   electricityBudgetLoading = false;
+
+  electricityBudgetLoadError = false;
+
   sanitationProjectBudget: any = null;
+
   sanitationBudgetLoading = false;
+
+  sanitationBudgetLoadError = false;
+
   refuseProjectBudget: any = null;
+
   refuseBudgetLoading = false;
+
   propertyRatesProjectBudget: any = null;
+
   propertyRatesBudgetLoading = false;
+
+  comparisonSnapshot: ScenarioComparisonSnapshot | null = null;
+
+  snapshotLoading = false;
+
+  snapshotLoadError = false;
+
   pushingToDraft = false;
+
   pushToDraftResult: { message: string; isError: boolean } | null = null;
+
   comparison: ScenarioComparison | null = null;
+
   kpiCards: any[] = [];
+
   financialYears: FinancialYear[] = [];
+
   showCreateDialog = false;
+
   showCompare = false;
+
   saving = false;
+
   compareIds: number[] = [];
+
   showArchived = false;
+
   confirmDeleteId: number | null = null;
+
   showEditDialog = false;
+
   editSaving = false;
+
   editForm: any = null;
 
   get visibleScenarios(): TariffScenarioSummary[] {
@@ -772,7 +953,9 @@ export class ScenariosPage implements OnInit {
     { key: 'Water', label: 'Water' },
     { key: 'PropertyRates', label: 'Property Rates' },
   ];
+
   readonly allConsumerTypes = ['Residential', 'Commercial', 'Industrial', 'Agricultural', 'NGO'];
+
   readonly validCombos: Record<string, string[]> = {
     Electricity: ['Residential', 'Commercial'],
     RefuseRemoval: ['Residential', 'Commercial'],
@@ -927,14 +1110,21 @@ export class ScenariosPage implements OnInit {
   viewScenario(id: number) {
     this.waterProjectBudget = null;
     this.waterBudgetLoading = true;
+    this.waterBudgetLoadError = false;
     this.electricityProjectBudget = null;
     this.electricityBudgetLoading = true;
+    this.electricityBudgetLoadError = false;
     this.sanitationProjectBudget = null;
     this.sanitationBudgetLoading = true;
+    this.sanitationBudgetLoadError = false;
     this.refuseProjectBudget = null;
     this.refuseBudgetLoading = true;
     this.propertyRatesProjectBudget = null;
     this.propertyRatesBudgetLoading = true;
+    this.comparisonSnapshot = null;
+    this.snapshotLoading = true;
+    this.snapshotLoadError = false;
+    this.pdfError = null;
     this.api.getTariffScenario(id).subscribe(data => {
       this.selectedScenario = data;
       this.cdr.detectChanges();
@@ -947,6 +1137,7 @@ export class ScenariosPage implements OnInit {
       },
       error: () => {
         this.waterBudgetLoading = false;
+        this.waterBudgetLoadError = true;
         this.cdr.detectChanges();
       }
     });
@@ -958,6 +1149,7 @@ export class ScenariosPage implements OnInit {
       },
       error: () => {
         this.electricityBudgetLoading = false;
+        this.electricityBudgetLoadError = true;
         this.cdr.detectChanges();
       }
     });
@@ -969,6 +1161,7 @@ export class ScenariosPage implements OnInit {
       },
       error: () => {
         this.sanitationBudgetLoading = false;
+        this.sanitationBudgetLoadError = true;
         this.cdr.detectChanges();
       }
     });
@@ -991,6 +1184,44 @@ export class ScenariosPage implements OnInit {
       },
       error: () => {
         this.propertyRatesBudgetLoading = false;
+        this.cdr.detectChanges();
+      }
+    });
+    this.api.getComparisonSnapshot(id).subscribe({
+      next: data => {
+        this.comparisonSnapshot = data;
+        this.snapshotLoading = false;
+        this.cdr.detectChanges();
+      },
+      error: (err: HttpErrorResponse) => {
+        this.snapshotLoading = false;
+        // 404 means no snapshot exists yet — show the empty-state banner, not an error.
+        // Any other status (5xx, network failure, etc.) is a real error.
+        if (err.status !== 404) {
+          this.snapshotLoadError = true;
+        }
+        this.cdr.detectChanges();
+      }
+    });
+  }
+
+  reloadSnapshot() {
+    if (!this.selectedScenario) { return; }
+    this.comparisonSnapshot = null;
+    this.snapshotLoading = true;
+    this.snapshotLoadError = false;
+    this.cdr.detectChanges();
+    this.api.getComparisonSnapshot(this.selectedScenario.id).subscribe({
+      next: data => {
+        this.comparisonSnapshot = data;
+        this.snapshotLoading = false;
+        this.cdr.detectChanges();
+      },
+      error: (err: HttpErrorResponse) => {
+        this.snapshotLoading = false;
+        if (err.status !== 404) {
+          this.snapshotLoadError = true;
+        }
         this.cdr.detectChanges();
       }
     });
@@ -1065,7 +1296,7 @@ export class ScenariosPage implements OnInit {
       error: (err: any) => {
         this.pushingToDraft = false;
         this.pushToDraftResult = {
-          message: err?.error || 'Push to Draft failed.',
+          message: err?.error?.message ?? err?.error ?? 'Push to Draft failed.',
           isError: true
         };
         this.cdr.detectChanges();
@@ -1096,4 +1327,32 @@ export class ScenariosPage implements OnInit {
     if (abs >= 1_000) return sign + 'R ' + (abs / 1_000).toFixed(0) + 'K';
     return sign + 'R ' + abs.toFixed(0);
   }
+
+  downloadingPdf = false;
+
+  downloadSnapshotPdf() {
+    if (!this.selectedScenario || this.downloadingPdf) return;
+    this.downloadingPdf = true;
+    this.pdfError = null;
+    this.cdr.detectChanges();
+    this.api.downloadComparisonSnapshotPdf(this.selectedScenario.id).subscribe({
+      next: (blob: Blob) => {
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `comparison-snapshot-scenario-${this.selectedScenario!.id}-${new Date().toISOString().slice(0, 10)}.pdf`;
+        a.click();
+        URL.revokeObjectURL(url);
+        this.downloadingPdf = false;
+        this.cdr.detectChanges();
+      },
+      error: () => {
+        this.pdfError = 'PDF generation failed. Please try again.';
+        this.downloadingPdf = false;
+        this.cdr.detectChanges();
+      }
+    });
+  }
+
+  pdfError: string | null = null;
 }

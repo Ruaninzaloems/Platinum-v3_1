@@ -49,6 +49,12 @@ public class BudgetDbContext : DbContext
     public DbSet<RebateType> RebateTypes => Set<RebateType>();
     public DbSet<RebateProjection> RebateProjections => Set<RebateProjection>();
     public DbSet<BillingBudgetApproval> BillingBudgetApprovals => Set<BillingBudgetApproval>();
+    public DbSet<CostReflectiveTariffModel> CostReflectiveTariffModels => Set<CostReflectiveTariffModel>();
+    public DbSet<TariffImplementationPlan> TariffImplementationPlans => Set<TariffImplementationPlan>();
+    public DbSet<PropertyRatesProjection> PropertyRatesProjections => Set<PropertyRatesProjection>();
+    public DbSet<BillingBudgetStringBatch> BillingBudgetStringBatches => Set<BillingBudgetStringBatch>();
+    public DbSet<ScenarioComparisonSnapshot> ScenarioComparisonSnapshots => Set<ScenarioComparisonSnapshot>();
+    public DbSet<ScenarioComparisonSnapshotLine> ScenarioComparisonSnapshotLines => Set<ScenarioComparisonSnapshotLine>();
 
     public DbSet<ExpenditureCategory> ExpenditureCategories => Set<ExpenditureCategory>();
     public DbSet<CostItem> CostItems => Set<CostItem>();
@@ -241,11 +247,6 @@ public class BudgetDbContext : DbContext
     public DbSet<Plan_VirementPolicyVersion> Plan_VirementPolicyVersion => Set<Plan_VirementPolicyVersion>();
     public DbSet<Plan_VirementPolicyVersionDetail> Plan_VirementPolicyVersionDetail => Set<Plan_VirementPolicyVersionDetail>();
     public DbSet<Plan_Virements> Plan_Virements => Set<Plan_Virements>();
-    // Monorepo-only: used by ProjectFundingController.cs (not present in the standalone — do not remove on future syncs)
-    public DbSet<Plan_ProjectFunctions> Plan_ProjectFunctions => Set<Plan_ProjectFunctions>();
-    public DbSet<Plan_ProjectFund> Plan_ProjectFund => Set<Plan_ProjectFund>();
-    public DbSet<Plan_ProjectFundYear> Plan_ProjectFundYear => Set<Plan_ProjectFundYear>();
-    public DbSet<Plan_ProjectRegions> Plan_ProjectRegions => Set<Plan_ProjectRegions>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -447,6 +448,32 @@ public class BudgetDbContext : DbContext
             e.Property(x => x.IncreasePercentage).HasPrecision(5, 2);
         });
 
+        modelBuilder.Entity<ScenarioComparisonSnapshot>(e =>
+        {
+            e.HasOne(x => x.Scenario).WithMany().HasForeignKey(x => x.TariffScenarioId).OnDelete(DeleteBehavior.Cascade);
+            e.HasIndex(x => x.TariffScenarioId);
+            e.Property(x => x.SnapshotBy).HasMaxLength(200);
+            e.Property(x => x.BaseIncreasePercentage).HasPrecision(5, 2);
+            e.Property(x => x.TotalCurrentRevenue).HasPrecision(18, 2);
+            e.Property(x => x.TotalProjectedRevenue).HasPrecision(18, 2);
+            e.Property(x => x.TotalVariance).HasPrecision(18, 2);
+            e.Property(x => x.TotalVariancePercent).HasPrecision(8, 2);
+        });
+
+        modelBuilder.Entity<ScenarioComparisonSnapshotLine>(e =>
+        {
+            e.HasOne(x => x.Snapshot).WithMany(s => s.Lines).HasForeignKey(x => x.ScenarioComparisonSnapshotId).OnDelete(DeleteBehavior.Cascade);
+            e.Property(x => x.ServiceCategoryName).HasMaxLength(200);
+            e.Property(x => x.CurrentUnitRate).HasPrecision(18, 4);
+            e.Property(x => x.CurrentBasicCharge).HasPrecision(18, 4);
+            e.Property(x => x.ProjectedUnitRate).HasPrecision(18, 4);
+            e.Property(x => x.ProjectedBasicCharge).HasPrecision(18, 4);
+            e.Property(x => x.CurrentRevenue).HasPrecision(18, 2);
+            e.Property(x => x.ProjectedRevenue).HasPrecision(18, 2);
+            e.Property(x => x.VarianceAmount).HasPrecision(18, 2);
+            e.Property(x => x.VariancePercent).HasPrecision(8, 2);
+        });
+
         modelBuilder.Entity<ConsumerCategory>(e =>
         {
             e.Property(x => x.Name).HasMaxLength(200);
@@ -528,6 +555,84 @@ public class BudgetDbContext : DbContext
             e.Property(x => x.ApprovalType).HasConversion<string>().HasMaxLength(30);
             e.Property(x => x.Decision).HasConversion<string>().HasMaxLength(20);
             e.HasIndex(x => new { x.EntityType, x.EntityId });
+        });
+
+        modelBuilder.Entity<CostReflectiveTariffModel>(e =>
+        {
+            e.HasOne(x => x.ServiceCategory).WithMany().HasForeignKey(x => x.ServiceCategoryId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(x => x.FinancialYear).WithMany().HasForeignKey(x => x.FinancialYearId);
+            e.HasIndex(x => new { x.ServiceCategoryId, x.FinancialYearId }).IsUnique();
+            e.Property(x => x.Status).HasConversion<string>().HasMaxLength(30);
+            e.Property(x => x.BaseYearVolume).HasPrecision(18, 2);
+            e.Property(x => x.NewYearVolume).HasPrecision(18, 2);
+            e.Property(x => x.ReturnFlowPercent).HasPrecision(5, 2);
+            e.Property(x => x.WastewaterTreatedVolume).HasPrecision(18, 2);
+            e.Property(x => x.NetworkDemandKva).HasPrecision(18, 2);
+            e.Property(x => x.ExpenditureRequired).HasPrecision(18, 2);
+            e.Property(x => x.GrantAllocated).HasPrecision(18, 2);
+            e.Property(x => x.NetRevenueRequired).HasPrecision(18, 2);
+            e.Property(x => x.FixedCostPerCustomer).HasPrecision(18, 4);
+            e.Property(x => x.VariableCostPerUnit).HasPrecision(18, 4);
+            e.Property(x => x.TariffRevenueRequired).HasPrecision(18, 2);
+            e.Property(x => x.RevenueGap).HasPrecision(18, 2);
+            e.Property(x => x.AffordabilityNote).HasMaxLength(500);
+        });
+
+        modelBuilder.Entity<TariffImplementationPlan>(e =>
+        {
+            e.HasOne(x => x.CostReflectiveTariffModel).WithMany(m => m.ImplementationPlans).HasForeignKey(x => x.CostReflectiveTariffModelId).OnDelete(DeleteBehavior.Cascade);
+            e.Property(x => x.InterimTariff).HasPrecision(18, 4);
+            e.Property(x => x.TargetTariff).HasPrecision(18, 4);
+            e.Property(x => x.AffordabilityJustification).HasMaxLength(1000);
+        });
+
+        modelBuilder.Entity<PropertyRatesProjection>(e =>
+        {
+            e.HasOne(x => x.FinancialYear).WithMany().HasForeignKey(x => x.FinancialYearId);
+            e.HasOne(x => x.BudgetVersion).WithMany().HasForeignKey(x => x.BudgetVersionId);
+            e.HasOne(x => x.ServiceCategory).WithMany().HasForeignKey(x => x.ServiceCategoryId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(x => x.ScoaItem).WithMany().HasForeignKey(x => x.ScoaItemId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(x => x.ScoaFund).WithMany().HasForeignKey(x => x.ScoaFundId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(x => x.ScoaFunction).WithMany().HasForeignKey(x => x.ScoaFunctionId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(x => x.ScoaRegion).WithMany().HasForeignKey(x => x.ScoaRegionId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(x => x.ScoaCosting).WithMany().HasForeignKey(x => x.ScoaCostingId).OnDelete(DeleteBehavior.Restrict);
+            e.HasIndex(x => new { x.FinancialYearId, x.ServiceCategoryId, x.PropertyCategory });
+            e.Property(x => x.PropertyCategory).HasConversion<string>().HasMaxLength(20);
+            e.Property(x => x.Status).HasConversion<string>().HasMaxLength(30);
+            e.Property(x => x.AvgRatableValue).HasPrecision(18, 2);
+            e.Property(x => x.TariffRatePerThousand).HasPrecision(18, 4);
+            e.Property(x => x.Exemptions).HasPrecision(18, 2);
+            e.Property(x => x.Rebates).HasPrecision(18, 2);
+            e.Property(x => x.GrossRevenue).HasPrecision(18, 2);
+            e.Property(x => x.NetRevenue).HasPrecision(18, 2);
+            e.Property(x => x.Year1Amount).HasPrecision(18, 2);
+            e.Property(x => x.Year2Amount).HasPrecision(18, 2);
+            e.Property(x => x.Year3Amount).HasPrecision(18, 2);
+            e.Property(x => x.Month01).HasPrecision(18, 2);
+            e.Property(x => x.Month02).HasPrecision(18, 2);
+            e.Property(x => x.Month03).HasPrecision(18, 2);
+            e.Property(x => x.Month04).HasPrecision(18, 2);
+            e.Property(x => x.Month05).HasPrecision(18, 2);
+            e.Property(x => x.Month06).HasPrecision(18, 2);
+            e.Property(x => x.Month07).HasPrecision(18, 2);
+            e.Property(x => x.Month08).HasPrecision(18, 2);
+            e.Property(x => x.Month09).HasPrecision(18, 2);
+            e.Property(x => x.Month10).HasPrecision(18, 2);
+            e.Property(x => x.Month11).HasPrecision(18, 2);
+            e.Property(x => x.Month12).HasPrecision(18, 2);
+        });
+
+        modelBuilder.Entity<BillingBudgetStringBatch>(e =>
+        {
+            e.HasOne(x => x.BudgetVersion).WithMany().HasForeignKey(x => x.BudgetVersionId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(x => x.FinancialYear).WithMany().HasForeignKey(x => x.FinancialYearId);
+            e.Property(x => x.Status).HasConversion<string>().HasMaxLength(30);
+            e.Property(x => x.GeneratedBy).HasMaxLength(100);
+            e.Property(x => x.SubmittedBy).HasMaxLength(100);
+            e.Property(x => x.ApprovedBy).HasMaxLength(100);
+            e.Property(x => x.RejectedBy).HasMaxLength(100);
+            e.Property(x => x.Comment).HasMaxLength(500);
+            e.Property(x => x.Warnings).HasColumnType("jsonb");
         });
 
         modelBuilder.Entity<ExpenditureCategory>(e =>
@@ -975,4 +1080,10 @@ public class BudgetDbContext : DbContext
             e.Property(x => x.Description).HasMaxLength(500);
         });
     }
+
+    // monorepo-only: retained for ProjectFundingController.cs
+    public DbSet<Plan_ProjectFunctions> Plan_ProjectFunctions => Set<Plan_ProjectFunctions>();
+    public DbSet<Plan_ProjectFund> Plan_ProjectFund => Set<Plan_ProjectFund>();
+    public DbSet<Plan_ProjectFundYear> Plan_ProjectFundYear => Set<Plan_ProjectFundYear>();
+    public DbSet<Plan_ProjectRegions> Plan_ProjectRegions => Set<Plan_ProjectRegions>();
 }

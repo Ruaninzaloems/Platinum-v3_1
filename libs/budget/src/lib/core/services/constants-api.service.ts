@@ -101,53 +101,105 @@ export class ConstantsApiService {
     return this.http.get<any[]>(`${this.base}/scoa-structure-consolidated`, { params });
   }
 
-  searchScoaStructureConsolidated(search: string, postingLevel = 'Yes', take = 50): Observable<any[]> {
+  searchScoaStructureConsolidated(search: string, postingLevel = 'Yes', take = 50, finYearText?: string): Observable<any[]> {
     let params = new HttpParams()
       .set('enabledOnly', true)
       .set('postingLevel', postingLevel)
       .set('search', search)
       .set('take', take);
+    if (finYearText) params = params.set('finYearText', finYearText);
     return this.http.get<any[]>(`${this.base}/scoa-structure-consolidated`, { params });
   }
 
-  searchScoaFunctionConsolidated(search: string, take = 50): Observable<any[]> {
+  searchScoaFunctionConsolidated(search: string, take = 50, finYearText?: string): Observable<any[]> {
     let params = new HttpParams()
       .set('enabledOnly', true)
       .set('postingLevel', 'Yes')
       .set('search', search)
       .set('take', take);
+    if (finYearText) params = params.set('finYearText', finYearText);
     return this.http.get<any[]>(`${this.base}/scoa-function-structure-consolidated`, { params });
   }
 
-  searchScoaFundsConsolidated(search: string, take = 50): Observable<any[]> {
+  searchScoaFundsConsolidated(search: string, take = 50, finYearText?: string): Observable<any[]> {
     let params = new HttpParams()
       .set('enabledOnly', true)
       .set('postingLevel', 'Yes')
       .set('search', search)
       .set('take', take);
+    if (finYearText) params = params.set('finYearText', finYearText);
     return this.http.get<any[]>(`${this.base}/scoa-funds-structure-consolidated`, { params });
   }
 
-  searchScoaRegionalConsolidated(search: string, take = 50): Observable<any[]> {
+  searchScoaRegionalConsolidated(search: string, take = 50, finYearText?: string): Observable<any[]> {
     let params = new HttpParams()
       .set('enabledOnly', true)
       .set('postingLevel', 'Yes')
       .set('search', search)
       .set('take', take);
+    if (finYearText) params = params.set('finYearText', finYearText);
     return this.http.get<any[]>(`${this.base}/scoa-regional-structure-consolidated`, { params });
   }
 
-  searchScoaCostingConsolidated(search: string, take = 50): Observable<any[]> {
+  searchScoaCostingConsolidated(search: string, take = 50, finYearText?: string): Observable<any[]> {
     let params = new HttpParams()
       .set('enabledOnly', true)
       .set('postingLevel', 'Yes')
       .set('search', search)
       .set('take', take);
+    if (finYearText) params = params.set('finYearText', finYearText);
     return this.http.get<any[]>(`${this.base}/scoa-costing-structure-consolidated`, { params });
+  }
+
+  searchScoaProjectConsolidated(search: string, finYearText: string, take = 50): Observable<any[]> {
+    const params = new HttpParams()
+      .set('enabledOnly', true)
+      .set('finYearText', finYearText)
+      .set('postingLevel', 'Yes')
+      .set('search', search)
+      .set('take', take);
+    return this.http.get<any[]>(`${this.base}/scoa-project-structure-consolidated`, { params });
   }
 
   getScoaStructureConsolidatedById(id: number): Observable<any> {
     return this.http.get<any>(`${this.base}/scoa-structure-consolidated/${id}`);
+  }
+
+  getScoaFunctionConsolidatedById(id: number): Observable<any> {
+    return this.http.get<any>(`${this.base}/scoa-function-structure-consolidated/${id}`);
+  }
+
+  getScoaFundsConsolidatedById(id: number): Observable<any> {
+    return this.http.get<any>(`${this.base}/scoa-funds-structure-consolidated/${id}`);
+  }
+
+  getScoaRegionalConsolidatedById(id: number): Observable<any> {
+    return this.http.get<any>(`${this.base}/scoa-regional-structure-consolidated/${id}`);
+  }
+
+  getScoaCostingConsolidatedById(id: number): Observable<any> {
+    return this.http.get<any>(`${this.base}/scoa-costing-structure-consolidated/${id}`);
+  }
+
+  getBudgetUsedScoaSegments(finYearText: string): Observable<{
+    items: any[];
+    funds: any[];
+    functions: any[];
+    regions: any[];
+    costings: any[];
+    projects: any[];
+    mscs: any[];
+  }> {
+    const params = new HttpParams().set('finYearText', finYearText);
+    return this.http.get<{
+      items: any[];
+      funds: any[];
+      functions: any[];
+      regions: any[];
+      costings: any[];
+      projects: any[];
+      mscs: any[];
+    }>(`${this.base}/budget-used-scoa-segments`, { params });
   }
 
   getScoaCostingConsolidated(enabledOnly?: boolean, finYearText?: string, parentId?: number, rootOnly?: boolean): Observable<any[]> {

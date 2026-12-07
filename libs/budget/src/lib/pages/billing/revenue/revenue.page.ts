@@ -4,7 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { MatIconModule } from '@angular/material/icon';
 import { MatButtonModule } from '@angular/material/button';
 import { ApiService } from '../../../core/services/api.service';
-import { RevenueProjection, RevenueProjectionSummary, TariffScenarioSummary, FinancialYear } from '../../../core/models/budget.models';
+import { RevenueProjection, RevenueProjectionSummary, TariffScenarioSummary, FinancialYear, AuditTrailEntry } from '../../../core/models/budget.models';
 
 @Component({
   selector: 'app-revenue-page',
@@ -29,6 +29,12 @@ import { RevenueProjection, RevenueProjectionSummary, TariffScenarioSummary, Fin
             <mat-icon>calculate</mat-icon> Calculate Projections
           </button>
         </div>
+      </div>
+
+      <div class="action-error" *ngIf="actionError" role="alert">
+        <mat-icon>error_outline</mat-icon>
+        <span>{{actionError}}</span>
+        <button class="dismiss-error" type="button" (click)="actionError = null" aria-label="Dismiss error">×</button>
       </div>
 
       <div class="kpi-row">
@@ -142,6 +148,30 @@ import { RevenueProjection, RevenueProjectionSummary, TariffScenarioSummary, Fin
                 <div class="month-amount mono">{{formatCurrency(m.amount)}}</div>
               </div>
             </div>
+
+            <div class="audit-section">
+              <h3><mat-icon>history</mat-icon> Audit History</h3>
+              <div class="audit-loading" *ngIf="auditLoading"><mat-icon>hourglass_empty</mat-icon> Loading…</div>
+              <div class="audit-empty" *ngIf="!auditLoading && !auditHistory.length">No audit entries found.</div>
+              <table class="audit-table" *ngIf="!auditLoading && auditHistory.length">
+                <thead>
+                  <tr>
+                    <th>Action</th>
+                    <th>Actor</th>
+                    <th>Timestamp</th>
+                    <th>Details</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr *ngFor="let e of auditHistory" [ngClass]="{'audit-return': e.action === 'ReturnedForCorrection'}">
+                    <td><span class="audit-action" [ngClass]="'audit-' + e.action.toLowerCase()">{{e.action}}</span></td>
+                    <td class="fw-600">{{e.userName}}</td>
+                    <td class="mono audit-ts">{{e.timestamp | date:'dd MMM yyyy HH:mm'}}</td>
+                    <td class="audit-details">{{e.details || '—'}}</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
           </div>
         </div>
         <ng-template #noData><div class="empty-state"><mat-icon>info_outline</mat-icon><p>No revenue projections. Click "Calculate Projections" to generate.</p></div></ng-template>
@@ -253,6 +283,21 @@ import { RevenueProjection, RevenueProjectionSummary, TariffScenarioSummary, Fin
     .month-bar { width: 20px; background: linear-gradient(180deg, #0f2b46, #1a5276); border-radius: 3px 3px 0 0; min-height: 4px; transition: height 0.3s; }
     .month-amount { font-size: 9px; margin-top: 4px; }
 
+    .audit-section { margin-top: 20px; padding-top: 16px; border-top: 1px solid #e8ecf1; }
+    .audit-section h3 { font-size: 13px; font-weight: 600; color: #1e293b; margin: 0 0 12px; display: flex; align-items: center; gap: 6px; }
+    .audit-section h3 mat-icon { font-size: 16px; width: 16px; height: 16px; color: #64748b; }
+    .audit-loading, .audit-empty { font-size: 12px; color: #94a3b8; display: flex; align-items: center; gap: 6px; }
+    .audit-loading mat-icon { font-size: 14px; width: 14px; height: 14px; }
+    .audit-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+    .audit-table th { padding: 7px 10px; text-align: left; font-weight: 600; color: #64748b; border-bottom: 2px solid #e8ecf1; font-size: 10px; text-transform: uppercase; letter-spacing: 0.5px; }
+    .audit-table td { padding: 7px 10px; border-bottom: 1px solid #f1f5f9; color: #1e293b; }
+    .audit-return td { background: #fff8f8; }
+    .audit-ts { font-size: 11px; white-space: nowrap; }
+    .audit-details { color: #475569; max-width: 420px; }
+    .audit-action { padding: 2px 8px; border-radius: 4px; font-size: 10px; font-weight: 700; text-transform: uppercase; background: #f1f5f9; color: #475569; }
+    .audit-returnedforcorrection { background: #fce4ec; color: #ad1457; }
+    .audit-approved { background: #e8f5e9; color: #1b5e20; }
+    .audit-submitted { background: #fff3e0; color: #e65100; }
     .empty-state { text-align: center; padding: 40px; color: #94a3b8; }
     .empty-state mat-icon { font-size: 32px; width: 32px; height: 32px; color: #cbd5e1; }
     .empty-state p { margin: 8px 0 0; font-size: 13px; }
@@ -267,6 +312,10 @@ import { RevenueProjection, RevenueProjectionSummary, TariffScenarioSummary, Fin
     .form-group label { font-size: 12px; font-weight: 600; color: #64748b; text-transform: uppercase; letter-spacing: 0.5px; }
     .form-group input, .form-group select { padding: 8px 12px; border: 1px solid #e2e8f0; border-radius: 8px; font-size: 13px; color: #1e293b; outline: none; }
     .form-group input:focus, .form-group select:focus { border-color: #0f2b46; }
+    .action-error { display: flex; align-items: center; gap: 8px; margin-bottom: 16px; padding: 12px 14px; border: 1px solid #fecaca; border-radius: 8px; background: #fff1f2; color: #b91c1c; font-size: 13px; }
+    .action-error mat-icon { font-size: 18px; width: 18px; height: 18px; }
+    .action-error span { flex: 1; }
+    .dismiss-error { border: 0; background: transparent; color: #b91c1c; font-size: 20px; line-height: 1; cursor: pointer; padding: 0 2px; }
   `]
 })
 export class RevenuePage implements OnInit {
@@ -278,6 +327,9 @@ export class RevenuePage implements OnInit {
   showCalcDialog = false;
   calculating = false;
   expandedId: number | null = null;
+  auditHistory: AuditTrailEntry[] = [];
+  auditLoading = false;
+  actionError: string | null = null;
   calcForm: any = { financialYearId: 0, tariffScenarioId: null, growthRateY2: 5.5, growthRateY3: 5.5 };
 
   constructor(private api: ApiService, private cdr: ChangeDetectorRef) {}
@@ -293,14 +345,26 @@ export class RevenuePage implements OnInit {
   }
 
   loadData() {
-    this.api.getRevenueProjections().subscribe(data => {
-      this.projections = data;
-      this.cdr.markForCheck();
+    this.api.getRevenueProjections().subscribe({
+      next: data => {
+        this.projections = data;
+        this.cdr.markForCheck();
+      },
+      error: (error: unknown) => {
+        this.actionError = this.apiError(error, 'Revenue projections could not be loaded. Please try again.');
+        this.cdr.markForCheck();
+      }
     });
-    this.api.getRevenueProjectionSummary().subscribe(data => {
-      this.summary = data;
-      this.buildKpis(data);
-      this.cdr.markForCheck();
+    this.api.getRevenueProjectionSummary().subscribe({
+      next: data => {
+        this.summary = data;
+        this.buildKpis(data);
+        this.cdr.markForCheck();
+      },
+      error: (error: unknown) => {
+        this.actionError = this.apiError(error, 'Revenue summary could not be loaded. Please try again.');
+        this.cdr.markForCheck();
+      }
     });
   }
 
@@ -321,12 +385,68 @@ export class RevenuePage implements OnInit {
     });
   }
 
-  submitProjection(id: number) { this.api.submitRevenueProjection(id).subscribe(() => this.loadData()); }
-  approveProjection(id: number) { this.api.approveRevenueProjection(id).subscribe(() => this.loadData()); }
-  submitAll() { this.api.submitAllRevenueProjections(this.calcForm.financialYearId).subscribe(() => this.loadData()); }
-  approveAll() { this.api.approveAllRevenueProjections(this.calcForm.financialYearId).subscribe(() => this.loadData()); }
+  submitProjection(id: number) {
+    this.actionError = null;
+    this.api.submitRevenueProjection(id).subscribe({
+      next: () => this.loadData(),
+      error: (error: unknown) => this.handleActionError(error, 'The projection could not be submitted.')
+    });
+  }
 
-  toggleExpand(id: number) { this.expandedId = this.expandedId === id ? null : id; }
+  approveProjection(id: number) {
+    this.actionError = null;
+    this.api.approveRevenueProjection(id).subscribe({
+      next: () => this.loadData(),
+      error: (error: unknown) => this.handleActionError(error, 'The projection could not be approved.')
+    });
+  }
+
+  submitAll() {
+    this.actionError = null;
+    this.api.submitAllRevenueProjections(this.calcForm.financialYearId).subscribe({
+      next: () => this.loadData(),
+      error: (error: unknown) => this.handleActionError(error, 'The projections could not be submitted.')
+    });
+  }
+
+  approveAll() {
+    this.actionError = null;
+    this.api.approveAllRevenueProjections(this.calcForm.financialYearId).subscribe({
+      next: () => this.loadData(),
+      error: (error: unknown) => this.handleActionError(error, 'The projections could not be approved.')
+    });
+  }
+
+  private handleActionError(error: unknown, fallback: string): void {
+    this.actionError = `${this.apiError(error, fallback)} The list has been refreshed.`;
+    this.loadData();
+    this.cdr.markForCheck();
+  }
+
+  private apiError(error: unknown, fallback: string): string {
+    const response = error as {
+      message?: string;
+      error?: { error?: string; message?: string } | string;
+    };
+    if (typeof response?.error === 'string' && response.error.trim()) return response.error;
+    if (response?.error && typeof response.error === 'object') {
+      if (response.error.error) return response.error.error;
+      if (response.error.message) return response.error.message;
+    }
+    return response?.message || fallback;
+  }
+
+  toggleExpand(id: number) {
+    if (this.expandedId === id) { this.expandedId = null; this.auditHistory = []; return; }
+    this.expandedId = id;
+    this.auditHistory = [];
+    this.auditLoading = true;
+    this.cdr.markForCheck();
+    this.api.getRevenueProjectionAuditHistory(id).subscribe({
+      next: (entries) => { this.auditHistory = entries; this.auditLoading = false; this.cdr.markForCheck(); },
+      error: () => { this.auditLoading = false; this.cdr.markForCheck(); }
+    });
+  }
 
   getMonthlyData(): any[] {
     const p = this.projections.find(x => x.id === this.expandedId);

@@ -9,7 +9,7 @@ namespace PlatinumBudget.Api.Controllers;
 
 [ApiController]
 [Route("api/hr-payroll")]
-public class HrPayrollBudgetController : ControllerBase
+public class HrPayrollBudgetController : BudgetControllerBase
 {
     private readonly BudgetDbContext _db;
     private readonly HrPayrollCalculationService _calcService;
@@ -19,7 +19,8 @@ public class HrPayrollBudgetController : ControllerBase
     private readonly HrPayrollBudgetStringService _stringService;
     private readonly AuditService _audit;
 
-    public HrPayrollBudgetController(BudgetDbContext db, HrPayrollCalculationService calcService, StatutoryDeductionService deductionService, DefinedBenefitService dboService, PayrollScenarioService scenarioService, HrPayrollBudgetStringService stringService, AuditService audit)
+    public HrPayrollBudgetController(BudgetDbContext db, HrPayrollCalculationService calcService, StatutoryDeductionService deductionService, DefinedBenefitService dboService, PayrollScenarioService scenarioService, HrPayrollBudgetStringService stringService, AuditService audit, IActorProvider actorProvider)
+        : base(actorProvider)
     {
         _db = db;
         _calcService = calcService;
@@ -47,6 +48,7 @@ public class HrPayrollBudgetController : ControllerBase
         if (!Enum.TryParse<PostEmploymentType>(dto.EmploymentType, true, out var empType)) return BadRequest("Invalid employment type");
         var salary = await _db.SalaryStructures.FirstOrDefaultAsync(s => s.Grade == dto.SalaryGrade && s.Notch == dto.SalaryNotch && s.IsActive);
         var annualSalary = salary?.AnnualAmount ?? 0;
+        var actor = GetCurrentActor();
         var post = new PostEstablishment
         {
             PostCode = dto.PostCode, Title = dto.Title, Department = dto.Department, JobLevel = dto.JobLevel,
@@ -57,11 +59,12 @@ public class HrPayrollBudgetController : ControllerBase
             AnnualSalary = annualSalary, TotalCostToMunicipality = Math.Round(annualSalary * 1.35m, 2),
             FinancialYearId = dto.FinancialYearId,
             ScoaItemCode = dto.ScoaItemCode, ScoaFundCode = dto.ScoaFundCode, ScoaFunctionCode = dto.ScoaFunctionCode,
-            ScoaRegionCode = dto.ScoaRegionCode, ScoaCostingCode = dto.ScoaCostingCode
+            ScoaRegionCode = dto.ScoaRegionCode, ScoaCostingCode = dto.ScoaCostingCode,
+            CreatedBy = actor
         };
         _db.PostEstablishments.Add(post);
         await _db.SaveChangesAsync();
-        await _audit.LogAsync("PostEstablishment", post.Id, "Created", "system", $"Post '{dto.Title}' created");
+        await _audit.LogAsync("PostEstablishment", post.Id, "Created", GetCurrentActor(), $"Post '{dto.Title}' created");
         return Ok(new PostEstablishmentResponseDto(post.Id, post.PostCode, post.Title, post.Department, post.JobLevel, post.SalaryGrade, post.SalaryNotch, post.EmploymentType.ToString(), post.Status.ToString(), post.IsFunded, post.IsActive, post.FundingSource, post.PlannedStartDate, post.RankingScore, post.PriorityStatus.ToString(), post.RecruitmentStrategy, post.JobDescription, post.BargainingUnit, post.EmployeeCategory, post.AnnualSalary, post.TotalCostToMunicipality, post.FinancialYearId, post.ScoaItemCode, post.ScoaFundCode, post.ScoaFunctionCode, post.ScoaRegionCode, post.ScoaCostingCode, post.CreatedBy, post.CreatedOn));
     }
 
@@ -98,15 +101,15 @@ public class HrPayrollBudgetController : ControllerBase
             if (salary != null) { post.AnnualSalary = salary.AnnualAmount; post.TotalCostToMunicipality = Math.Round(salary.AnnualAmount * 1.35m, 2); }
         }
         await _db.SaveChangesAsync();
-        await _audit.LogAsync("PostEstablishment", id, "Updated", "system", $"Post '{post.Title}' updated");
+        await _audit.LogAsync("PostEstablishment", id, "Updated", GetCurrentActor(), $"Post '{post.Title}' updated");
         return Ok();
     }
 
     [HttpPost("post-establishments/flag-active-posts")]
     public async Task<IActionResult> FlagActivePosts([FromQuery] int financialYearId)
     {
-        var result = await _calcService.CalculatePostBudget(financialYearId);
-        await _audit.LogAsync("PostEstablishment", 0, "FlagActivePosts", "system", $"Flagged {result.Count} active posts");
+        var result = await _calcService.CalculatePostBudget(financialYearId, GetCurrentActor());
+        await _audit.LogAsync("PostEstablishment", 0, "FlagActivePosts", GetCurrentActor(), $"Flagged {result.Count} active posts");
         return Ok(result.Select(p => new PostEstablishmentResponseDto(p.Id, p.PostCode, p.Title, p.Department, p.JobLevel, p.SalaryGrade, p.SalaryNotch, p.EmploymentType.ToString(), p.Status.ToString(), p.IsFunded, p.IsActive, p.FundingSource, p.PlannedStartDate, p.RankingScore, p.PriorityStatus.ToString(), p.RecruitmentStrategy, p.JobDescription, p.BargainingUnit, p.EmployeeCategory, p.AnnualSalary, p.TotalCostToMunicipality, p.FinancialYearId, p.ScoaItemCode, p.ScoaFundCode, p.ScoaFunctionCode, p.ScoaRegionCode, p.ScoaCostingCode, p.CreatedBy, p.CreatedOn)));
     }
 
@@ -163,11 +166,12 @@ public class HrPayrollBudgetController : ControllerBase
         var structure = new SalaryStructure
         {
             Grade = dto.Grade, Notch = dto.Notch, AnnualAmount = dto.AnnualAmount, HourlyRate = dto.HourlyRate,
-            EffectiveDate = dto.EffectiveDate, BargainingUnit = dto.BargainingUnit, EmployeeCategory = dto.EmployeeCategory, JobLevel = dto.JobLevel
+            EffectiveDate = dto.EffectiveDate, BargainingUnit = dto.BargainingUnit, EmployeeCategory = dto.EmployeeCategory, JobLevel = dto.JobLevel,
+            CreatedBy = GetCurrentActor()
         };
         _db.SalaryStructures.Add(structure);
         await _db.SaveChangesAsync();
-        await _audit.LogAsync("SalaryStructure", structure.Id, "Created", "system", $"Grade {dto.Grade} Notch {dto.Notch} created");
+        await _audit.LogAsync("SalaryStructure", structure.Id, "Created", GetCurrentActor(), $"Grade {dto.Grade} Notch {dto.Notch} created");
         return Ok(new SalaryStructureDto(structure.Id, structure.Grade, structure.Notch, structure.AnnualAmount, structure.HourlyRate, structure.EffectiveDate, structure.BargainingUnit, structure.EmployeeCategory, structure.JobLevel, structure.IsActive));
     }
 
@@ -187,18 +191,19 @@ public class HrPayrollBudgetController : ControllerBase
         {
             EmployeeCategory = dto.EmployeeCategory, BargainingUnit = dto.BargainingUnit, PostLevel = dto.PostLevel,
             IncreasePercentage = dto.IncreasePercentage, EffectiveDate = dto.EffectiveDate,
-            FinancialYearId = dto.FinancialYearId, IsNotchProgression = dto.IsNotchProgression
+            FinancialYearId = dto.FinancialYearId, IsNotchProgression = dto.IsNotchProgression,
+            CreatedBy = GetCurrentActor()
         };
         _db.SalaryIncreases.Add(increase);
         await _db.SaveChangesAsync();
-        await _audit.LogAsync("SalaryIncrease", increase.Id, "Created", "system", $"Increase {dto.IncreasePercentage}% for {dto.EmployeeCategory}");
+        await _audit.LogAsync("SalaryIncrease", increase.Id, "Created", GetCurrentActor(), $"Increase {dto.IncreasePercentage}% for {dto.EmployeeCategory}");
         return Ok(new SalaryIncreaseDto(increase.Id, increase.EmployeeCategory, increase.BargainingUnit, increase.PostLevel, increase.IncreasePercentage, increase.EffectiveDate, increase.FinancialYearId, increase.IsNotchProgression, increase.IsLocked, increase.ApprovedBy, increase.ApprovedOn));
     }
 
     [HttpPost("calculate-notch-progression")]
     public async Task<IActionResult> CalculateNotchProgression([FromQuery] int financialYearId)
     {
-        var result = await _calcService.CalculateNotchProgression(financialYearId, null);
+        var result = await _calcService.CalculateNotchProgression(financialYearId, null, GetCurrentActor());
         return Ok(result.Select(p => new PostEstablishmentResponseDto(p.Id, p.PostCode, p.Title, p.Department, p.JobLevel, p.SalaryGrade, p.SalaryNotch, p.EmploymentType.ToString(), p.Status.ToString(), p.IsFunded, p.IsActive, p.FundingSource, p.PlannedStartDate, p.RankingScore, p.PriorityStatus.ToString(), p.RecruitmentStrategy, p.JobDescription, p.BargainingUnit, p.EmployeeCategory, p.AnnualSalary, p.TotalCostToMunicipality, p.FinancialYearId, p.ScoaItemCode, p.ScoaFundCode, p.ScoaFunctionCode, p.ScoaRegionCode, p.ScoaCostingCode, p.CreatedBy, p.CreatedOn)));
     }
 
@@ -209,7 +214,7 @@ public class HrPayrollBudgetController : ControllerBase
         var allResults = new List<PostEstablishment>();
         foreach (var inc in increases)
         {
-            var result = await _calcService.CalculateSalaryIncrease(financialYearId, inc.EmployeeCategory, inc.BargainingUnit, inc.IncreasePercentage);
+            var result = await _calcService.CalculateSalaryIncrease(financialYearId, inc.EmployeeCategory, inc.BargainingUnit, inc.IncreasePercentage, GetCurrentActor());
             allResults.AddRange(result);
         }
         return Ok(allResults.Select(p => new PostEstablishmentResponseDto(p.Id, p.PostCode, p.Title, p.Department, p.JobLevel, p.SalaryGrade, p.SalaryNotch, p.EmploymentType.ToString(), p.Status.ToString(), p.IsFunded, p.IsActive, p.FundingSource, p.PlannedStartDate, p.RankingScore, p.PriorityStatus.ToString(), p.RecruitmentStrategy, p.JobDescription, p.BargainingUnit, p.EmployeeCategory, p.AnnualSalary, p.TotalCostToMunicipality, p.FinancialYearId, p.ScoaItemCode, p.ScoaFundCode, p.ScoaFunctionCode, p.ScoaRegionCode, p.ScoaCostingCode, p.CreatedBy, p.CreatedOn)));
@@ -233,18 +238,19 @@ public class HrPayrollBudgetController : ControllerBase
             EmployeeName = dto.EmployeeName, PostCode = dto.PostCode, Department = dto.Department, JobTitle = dto.JobTitle,
             ContractStartDate = dto.ContractStartDate, ContractEndDate = dto.ContractEndDate,
             RemunerationType = rt, Rate = dto.Rate, FinancialYearId = dto.FinancialYearId,
-            ScoaItemCode = dto.ScoaItemCode, ScoaFundCode = dto.ScoaFundCode, ScoaFunctionCode = dto.ScoaFunctionCode
+            ScoaItemCode = dto.ScoaItemCode, ScoaFundCode = dto.ScoaFundCode, ScoaFunctionCode = dto.ScoaFunctionCode,
+            CreatedBy = GetCurrentActor()
         };
         _db.TemporaryContracts.Add(contract);
         await _db.SaveChangesAsync();
-        await _audit.LogAsync("TemporaryContract", contract.Id, "Created", "system", $"Contract for '{dto.EmployeeName}' created");
+        await _audit.LogAsync("TemporaryContract", contract.Id, "Created", GetCurrentActor(), $"Contract for '{dto.EmployeeName}' created");
         return Ok(new TemporaryContractDto(contract.Id, contract.EmployeeName, contract.PostCode, contract.Department, contract.JobTitle, contract.ContractStartDate, contract.ContractEndDate, contract.RemunerationType.ToString(), contract.Rate, contract.CalculatedBudget, contract.ContractStatus, contract.FinancialYearId, contract.ScoaItemCode, contract.ScoaFundCode, contract.ScoaFunctionCode));
     }
 
     [HttpPost("temporary-contracts/calculate-contract-budgets")]
     public async Task<IActionResult> CalculateContractBudgets([FromQuery] int financialYearId)
     {
-        var result = await _calcService.CalculateTemporaryContractBudget(financialYearId);
+        var result = await _calcService.CalculateTemporaryContractBudget(financialYearId, GetCurrentActor());
         return Ok(result.Select(c => new TemporaryContractDto(c.Id, c.EmployeeName, c.PostCode, c.Department, c.JobTitle, c.ContractStartDate, c.ContractEndDate, c.RemunerationType.ToString(), c.Rate, c.CalculatedBudget, c.ContractStatus, c.FinancialYearId, c.ScoaItemCode, c.ScoaFundCode, c.ScoaFunctionCode)));
     }
 
@@ -271,18 +277,19 @@ public class HrPayrollBudgetController : ControllerBase
             TotalRemuneration = totalRem, AnticipatedIncreasePercent = dto.AnticipatedIncreasePercent,
             AdjustedTotalRemuneration = adjustedRem, GazettedUpperLimit = dto.GazettedUpperLimit,
             FinancialYearId = dto.FinancialYearId,
-            ScoaItemCode = dto.ScoaItemCode, ScoaFundCode = dto.ScoaFundCode, ScoaFunctionCode = dto.ScoaFunctionCode, ScoaRegionCode = dto.ScoaRegionCode
+            ScoaItemCode = dto.ScoaItemCode, ScoaFundCode = dto.ScoaFundCode, ScoaFunctionCode = dto.ScoaFunctionCode, ScoaRegionCode = dto.ScoaRegionCode,
+            CreatedBy = GetCurrentActor()
         };
         _db.CouncillorPositions.Add(position);
         await _db.SaveChangesAsync();
-        await _audit.LogAsync("CouncillorPosition", position.Id, "Created", "system", $"Position '{dto.PositionTitle}' created");
+        await _audit.LogAsync("CouncillorPosition", position.Id, "Created", GetCurrentActor(), $"Position '{dto.PositionTitle}' created");
         return Ok(new CouncillorPositionDto(position.Id, position.PositionTitle, position.CouncillorType.ToString(), position.NumberOfPositions, position.BasicSalary, position.TravelAllowance, position.CellphoneAllowance, position.MedicalContribution, position.OtherBenefits, position.TotalRemuneration, position.AnticipatedIncreasePercent, position.AdjustedTotalRemuneration, position.GazettedUpperLimit, position.AdjustedTotalRemuneration > position.GazettedUpperLimit, position.FinancialYearId, position.ScoaItemCode, position.ScoaFundCode, position.ScoaFunctionCode, position.ScoaRegionCode));
     }
 
     [HttpPost("councillor-positions/calculate-councillor-budget")]
     public async Task<IActionResult> CalculateCouncillorBudget([FromQuery] int financialYearId)
     {
-        var result = await _calcService.CalculateCouncillorBudget(financialYearId, 4.5m);
+        var result = await _calcService.CalculateCouncillorBudget(financialYearId, 4.5m, GetCurrentActor());
         return Ok(result.Select(c => new CouncillorPositionDto(c.Id, c.PositionTitle, c.CouncillorType.ToString(), c.NumberOfPositions, c.BasicSalary, c.TravelAllowance, c.CellphoneAllowance, c.MedicalContribution, c.OtherBenefits, c.TotalRemuneration, c.AnticipatedIncreasePercent, c.AdjustedTotalRemuneration, c.GazettedUpperLimit, c.AdjustedTotalRemuneration > c.GazettedUpperLimit, c.FinancialYearId, c.ScoaItemCode, c.ScoaFundCode, c.ScoaFunctionCode, c.ScoaRegionCode)));
     }
 
@@ -291,7 +298,7 @@ public class HrPayrollBudgetController : ControllerBase
     {
         int financialYearId = (int)dto.financialYearId;
         decimal increasePercent = (decimal)dto.increasePercent;
-        var result = await _calcService.CalculateCouncillorBudget(financialYearId, increasePercent);
+        var result = await _calcService.CalculateCouncillorBudget(financialYearId, increasePercent, GetCurrentActor());
         return Ok(result.Select(c => new CouncillorPositionDto(c.Id, c.PositionTitle, c.CouncillorType.ToString(), c.NumberOfPositions, c.BasicSalary, c.TravelAllowance, c.CellphoneAllowance, c.MedicalContribution, c.OtherBenefits, c.TotalRemuneration, c.AnticipatedIncreasePercent, c.AdjustedTotalRemuneration, c.GazettedUpperLimit, c.AdjustedTotalRemuneration > c.GazettedUpperLimit, c.FinancialYearId, c.ScoaItemCode, c.ScoaFundCode, c.ScoaFunctionCode, c.ScoaRegionCode)));
     }
 
@@ -316,18 +323,19 @@ public class HrPayrollBudgetController : ControllerBase
             RatePerMeeting = dto.RatePerMeeting, AnticipatedRateIncreasePercent = dto.AnticipatedRateIncreasePercent,
             AdjustedRatePerMeeting = adjustedRate, TotalEstimatedCost = totalCost,
             FinancialYearId = dto.FinancialYearId,
-            ScoaItemCode = dto.ScoaItemCode, ScoaFundCode = dto.ScoaFundCode, ScoaFunctionCode = dto.ScoaFunctionCode, ScoaRegionCode = dto.ScoaRegionCode
+            ScoaItemCode = dto.ScoaItemCode, ScoaFundCode = dto.ScoaFundCode, ScoaFunctionCode = dto.ScoaFunctionCode, ScoaRegionCode = dto.ScoaRegionCode,
+            CreatedBy = GetCurrentActor()
         };
         _db.WardCommitteeBudgets.Add(ward);
         await _db.SaveChangesAsync();
-        await _audit.LogAsync("WardCommitteeBudget", ward.Id, "Created", "system", $"Ward {dto.WardNumber} budget created");
+        await _audit.LogAsync("WardCommitteeBudget", ward.Id, "Created", GetCurrentActor(), $"Ward {dto.WardNumber} budget created");
         return Ok(new WardCommitteeBudgetDto(ward.Id, ward.WardNumber, ward.WardName, ward.Region, ward.NumberOfMembers, ward.NumberOfMeetings, ward.RatePerMeeting, ward.AnticipatedRateIncreasePercent, ward.AdjustedRatePerMeeting, ward.TotalEstimatedCost, ward.FinancialYearId, ward.ScoaItemCode, ward.ScoaFundCode, ward.ScoaFunctionCode, ward.ScoaRegionCode));
     }
 
     [HttpPost("ward-committee-budgets/calculate-ward-budget")]
     public async Task<IActionResult> CalculateWardBudget([FromQuery] int financialYearId)
     {
-        var result = await _calcService.CalculateWardCommitteeBudget(financialYearId, 5m);
+        var result = await _calcService.CalculateWardCommitteeBudget(financialYearId, 5m, GetCurrentActor());
         return Ok(result.Select(w => new WardCommitteeBudgetDto(w.Id, w.WardNumber, w.WardName, w.Region, w.NumberOfMembers, w.NumberOfMeetings, w.RatePerMeeting, w.AnticipatedRateIncreasePercent, w.AdjustedRatePerMeeting, w.TotalEstimatedCost, w.FinancialYearId, w.ScoaItemCode, w.ScoaFundCode, w.ScoaFunctionCode, w.ScoaRegionCode)));
     }
 
@@ -353,18 +361,19 @@ public class HrPayrollBudgetController : ControllerBase
             AverageRate = dto.AverageRate, CalculatedCost = calculatedCost,
             HistoricalHours = dto.HistoricalHours, HistoricalCost = dto.HistoricalCost, VariancePercent = variancePercent,
             FinancialYearId = dto.FinancialYearId,
-            ScoaItemCode = dto.ScoaItemCode, ScoaFundCode = dto.ScoaFundCode, ScoaFunctionCode = dto.ScoaFunctionCode
+            ScoaItemCode = dto.ScoaItemCode, ScoaFundCode = dto.ScoaFundCode, ScoaFunctionCode = dto.ScoaFunctionCode,
+            CreatedBy = GetCurrentActor()
         };
         _db.VariableBenefitHours.Add(hours);
         await _db.SaveChangesAsync();
-        await _audit.LogAsync("VariableBenefitHours", hours.Id, "Created", "system", $"Variable benefit hours for {dto.Department} created");
+        await _audit.LogAsync("VariableBenefitHours", hours.Id, "Created", GetCurrentActor(), $"Variable benefit hours for {dto.Department} created");
         return Ok(new VariableBenefitHoursDto(hours.Id, hours.Department, hours.BenefitType.ToString(), hours.EstimatedHours, hours.AverageRate, hours.CalculatedCost, hours.HistoricalHours, hours.HistoricalCost, hours.VariancePercent, hours.FinancialYearId, hours.ScoaItemCode, hours.ScoaFundCode, hours.ScoaFunctionCode));
     }
 
     [HttpPost("variable-benefit-hours/calculate-variable-benefits")]
     public async Task<IActionResult> CalculateVariableBenefits([FromQuery] int financialYearId)
     {
-        var result = await _calcService.CalculateVariableBenefits(financialYearId);
+        var result = await _calcService.CalculateVariableBenefits(financialYearId, GetCurrentActor());
         return Ok(result.Select(v => new VariableBenefitHoursDto(v.Id, v.Department, v.BenefitType.ToString(), v.EstimatedHours, v.AverageRate, v.CalculatedCost, v.HistoricalHours, v.HistoricalCost, v.VariancePercent, v.FinancialYearId, v.ScoaItemCode, v.ScoaFundCode, v.ScoaFunctionCode)));
     }
 
@@ -399,11 +408,12 @@ public class HrPayrollBudgetController : ControllerBase
             EstimatedKilometres = dto.EstimatedKilometres, AccommodationNights = dto.AccommodationNights,
             TravelDuration = dto.TravelDuration, TransportMode = tm, FinancialYearId = dto.FinancialYearId,
             ScoaItemCode = dto.ScoaItemCode, ScoaFundCode = dto.ScoaFundCode, ScoaFunctionCode = dto.ScoaFunctionCode,
-            ScoaProjectCode = dto.ScoaProjectCode, ScoaRegionCode = dto.ScoaRegionCode
+            ScoaProjectCode = dto.ScoaProjectCode, ScoaRegionCode = dto.ScoaRegionCode,
+            CreatedBy = GetCurrentActor()
         };
         _db.TravelRequirements.Add(requirement);
         await _db.SaveChangesAsync();
-        await _audit.LogAsync("TravelRequirement", requirement.Id, "Created", "system", $"Travel to '{dto.Destination}' created");
+        await _audit.LogAsync("TravelRequirement", requirement.Id, "Created", GetCurrentActor(), $"Travel to '{dto.Destination}' created");
         return Ok(new TravelRequirementDto(requirement.Id, requirement.Department, requirement.ProjectReference, requirement.Destination, requirement.PurposeOfTravel, requirement.NumberOfOfficials, requirement.NumberOfTrips, requirement.EstimatedKilometres, requirement.AccommodationNights, requirement.TravelDuration, requirement.TransportMode.ToString(), requirement.EstimatedCost, requirement.FinancialYearId, requirement.ScoaItemCode, requirement.ScoaFundCode, requirement.ScoaFunctionCode, requirement.ScoaProjectCode, requirement.ScoaRegionCode));
     }
 
@@ -422,18 +432,19 @@ public class HrPayrollBudgetController : ControllerBase
         var rate = new TravelStandardRate
         {
             RateType = dto.RateType, Classification = tc, EmployeeLevel = dto.EmployeeLevel,
-            RateAmount = dto.RateAmount, EffectiveDate = dto.EffectiveDate, PolicyReference = dto.PolicyReference
+            RateAmount = dto.RateAmount, EffectiveDate = dto.EffectiveDate, PolicyReference = dto.PolicyReference,
+            CreatedBy = GetCurrentActor()
         };
         _db.TravelStandardRates.Add(rate);
         await _db.SaveChangesAsync();
-        await _audit.LogAsync("TravelStandardRate", rate.Id, "Created", "system", $"Rate '{dto.RateType}' created");
+        await _audit.LogAsync("TravelStandardRate", rate.Id, "Created", GetCurrentActor(), $"Rate '{dto.RateType}' created");
         return Ok(new TravelStandardRateDto(rate.Id, rate.RateType, rate.Classification.ToString(), rate.EmployeeLevel, rate.RateAmount, rate.EffectiveDate, rate.PolicyReference, rate.IsActive));
     }
 
     [HttpPost("travel-requirements/calculate-travel-budget")]
     public async Task<IActionResult> CalculateTravelBudget([FromQuery] int financialYearId)
     {
-        var result = await _calcService.CalculateTravelBudget(financialYearId);
+        var result = await _calcService.CalculateTravelBudget(financialYearId, GetCurrentActor());
         return Ok(result.Select(t => new TravelRequirementDto(t.Id, t.Department, t.ProjectReference, t.Destination, t.PurposeOfTravel, t.NumberOfOfficials, t.NumberOfTrips, t.EstimatedKilometres, t.AccommodationNights, t.TravelDuration, t.TransportMode.ToString(), t.EstimatedCost, t.FinancialYearId, t.ScoaItemCode, t.ScoaFundCode, t.ScoaFunctionCode, t.ScoaProjectCode, t.ScoaRegionCode)));
     }
 
@@ -464,18 +475,19 @@ public class HrPayrollBudgetController : ControllerBase
             Department = dto.Department, EmployeeCategory = dto.EmployeeCategory, BonusPercentage = dto.BonusPercentage,
             QualifyingEmployees = dto.QualifyingEmployees, AverageSalary = dto.AverageSalary, EstimatedTotalCost = estimatedCost,
             FinancialYearId = dto.FinancialYearId,
-            ScoaItemCode = dto.ScoaItemCode, ScoaFundCode = dto.ScoaFundCode, ScoaFunctionCode = dto.ScoaFunctionCode
+            ScoaItemCode = dto.ScoaItemCode, ScoaFundCode = dto.ScoaFundCode, ScoaFunctionCode = dto.ScoaFunctionCode,
+            CreatedBy = GetCurrentActor()
         };
         _db.PerformanceBonuses.Add(bonus);
         await _db.SaveChangesAsync();
-        await _audit.LogAsync("PerformanceBonus", bonus.Id, "Created", "system", $"Bonus for {dto.Department} created");
+        await _audit.LogAsync("PerformanceBonus", bonus.Id, "Created", GetCurrentActor(), $"Bonus for {dto.Department} created");
         return Ok(new PerformanceBonusDto(bonus.Id, bonus.Department, bonus.EmployeeCategory, bonus.BonusPercentage, bonus.QualifyingEmployees, bonus.AverageSalary, bonus.EstimatedTotalCost, bonus.FinancialYearId, bonus.ScoaItemCode, bonus.ScoaFundCode, bonus.ScoaFunctionCode));
     }
 
     [HttpPost("performance-bonuses/calculate-bonus-budget")]
     public async Task<IActionResult> CalculateBonusBudget([FromQuery] int financialYearId)
     {
-        var result = await _calcService.CalculatePerformanceBonus(financialYearId);
+        var result = await _calcService.CalculatePerformanceBonus(financialYearId, GetCurrentActor());
         return Ok(result.Select(b => new PerformanceBonusDto(b.Id, b.Department, b.EmployeeCategory, b.BonusPercentage, b.QualifyingEmployees, b.AverageSalary, b.EstimatedTotalCost, b.FinancialYearId, b.ScoaItemCode, b.ScoaFundCode, b.ScoaFunctionCode)));
     }
 
@@ -494,11 +506,12 @@ public class HrPayrollBudgetController : ControllerBase
         var deduction = new StatutoryDeduction
         {
             DeductionType = dto.DeductionType, CalculationMethod = cm, Rate = dto.Rate,
-            Threshold = dto.Threshold, EmployerContributionRate = dto.EmployerContributionRate, Description = dto.Description
+            Threshold = dto.Threshold, EmployerContributionRate = dto.EmployerContributionRate, Description = dto.Description,
+            CreatedBy = GetCurrentActor()
         };
         _db.StatutoryDeductions.Add(deduction);
         await _db.SaveChangesAsync();
-        await _audit.LogAsync("StatutoryDeduction", deduction.Id, "Created", "system", $"Deduction '{dto.DeductionType}' created");
+        await _audit.LogAsync("StatutoryDeduction", deduction.Id, "Created", GetCurrentActor(), $"Deduction '{dto.DeductionType}' created");
         return Ok(new StatutoryDeductionDto(deduction.Id, deduction.DeductionType, deduction.CalculationMethod.ToString(), deduction.Rate, deduction.Threshold, deduction.EmployerContributionRate, deduction.Description, deduction.IsActive));
     }
 
@@ -532,7 +545,7 @@ public class HrPayrollBudgetController : ControllerBase
     public async Task<IActionResult> CalculateAllDeductions([FromQuery] int financialYearId)
     {
         var totalRemuneration = await _db.PostEstablishments.Where(p => p.FinancialYearId == financialYearId && p.Status == PostStatus.Filled && p.IsActive).SumAsync(p => p.AnnualSalary);
-        var result = await _deductionService.CalculateAllDeductions(financialYearId, totalRemuneration);
+        var result = await _deductionService.CalculateAllDeductions(financialYearId, totalRemuneration, GetCurrentActor());
         return Ok(result);
     }
 
@@ -548,7 +561,7 @@ public class HrPayrollBudgetController : ControllerBase
     [HttpPost("payroll-liabilities/calculate-liabilities")]
     public async Task<IActionResult> CalculateLiabilities([FromQuery] int financialYearId)
     {
-        var result = await _deductionService.CalculatePayrollLiabilities(financialYearId);
+        var result = await _deductionService.CalculatePayrollLiabilities(financialYearId, GetCurrentActor());
         return Ok(result.Select(l => new PayrollLiabilityDto(l.Id, l.LiabilityType, l.Department, l.EmployeeContribution, l.EmployerContribution, l.TotalLiability, l.PaymentPeriod, l.FinancialYearId, l.ScoaItemCode, l.ScoaFundCode, l.ScoaFunctionCode, l.ScoaRegionCode)));
     }
 
@@ -574,25 +587,26 @@ public class HrPayrollBudgetController : ControllerBase
             CurrentPortion = dto.BenefitPayments, NonCurrentPortion = closingBalance - dto.BenefitPayments,
             DiscountRate = dto.DiscountRate, InflationRate = dto.InflationRate, SalaryGrowthRate = dto.SalaryGrowthRate,
             MortalityRate = dto.MortalityRate, TurnoverRate = dto.TurnoverRate, FinancialYearId = dto.FinancialYearId,
-            ScoaItemCode = dto.ScoaItemCode, ScoaFundCode = dto.ScoaFundCode, ScoaFunctionCode = dto.ScoaFunctionCode, ScoaRegionCode = dto.ScoaRegionCode
+            ScoaItemCode = dto.ScoaItemCode, ScoaFundCode = dto.ScoaFundCode, ScoaFunctionCode = dto.ScoaFunctionCode, ScoaRegionCode = dto.ScoaRegionCode,
+            CreatedBy = GetCurrentActor()
         };
         _db.DefinedBenefitObligations.Add(dbo);
         await _db.SaveChangesAsync();
-        await _audit.LogAsync("DefinedBenefitObligation", dbo.Id, "Created", "system", $"DBO '{dto.BenefitType}' created");
+        await _audit.LogAsync("DefinedBenefitObligation", dbo.Id, "Created", GetCurrentActor(), $"DBO '{dto.BenefitType}' created");
         return Ok(new DefinedBenefitObligationDto(dbo.Id, dbo.BenefitType.ToString(), dbo.Department, dbo.OpeningBalance, dbo.ServiceCost, dbo.InterestCost, dbo.BenefitPayments, dbo.ActuarialGainLoss, dbo.ClosingBalance, dbo.CurrentPortion, dbo.NonCurrentPortion, dbo.DiscountRate, dbo.InflationRate, dbo.SalaryGrowthRate, dbo.MortalityRate, dbo.TurnoverRate, dbo.FinancialYearId, dbo.ScoaItemCode, dbo.ScoaFundCode, dbo.ScoaFunctionCode, dbo.ScoaRegionCode));
     }
 
     [HttpPost("dbo-entries/calculate-dbo")]
     public async Task<IActionResult> CalculateDbo([FromQuery] int financialYearId)
     {
-        var result = await _dboService.CalculateDboMovements(financialYearId, 0.098m, 0.052m, 0.06m);
+        var result = await _dboService.CalculateDboMovements(financialYearId, 0.098m, 0.052m, 0.06m, GetCurrentActor());
         return Ok(result.Select(d => new DefinedBenefitObligationDto(d.Id, d.BenefitType.ToString(), d.Department, d.OpeningBalance, d.ServiceCost, d.InterestCost, d.BenefitPayments, d.ActuarialGainLoss, d.ClosingBalance, d.CurrentPortion, d.NonCurrentPortion, d.DiscountRate, d.InflationRate, d.SalaryGrowthRate, d.MortalityRate, d.TurnoverRate, d.FinancialYearId, d.ScoaItemCode, d.ScoaFundCode, d.ScoaFunctionCode, d.ScoaRegionCode)));
     }
 
     [HttpPost("dbo-entries/allocate-current-noncurrent")]
     public async Task<IActionResult> AllocateCurrentNonCurrent([FromQuery] int financialYearId)
     {
-        var result = await _dboService.AllocateCurrentNonCurrent(financialYearId);
+        var result = await _dboService.AllocateCurrentNonCurrent(financialYearId, GetCurrentActor());
         return Ok(result.Select(d => new DefinedBenefitObligationDto(d.Id, d.BenefitType.ToString(), d.Department, d.OpeningBalance, d.ServiceCost, d.InterestCost, d.BenefitPayments, d.ActuarialGainLoss, d.ClosingBalance, d.CurrentPortion, d.NonCurrentPortion, d.DiscountRate, d.InflationRate, d.SalaryGrowthRate, d.MortalityRate, d.TurnoverRate, d.FinancialYearId, d.ScoaItemCode, d.ScoaFundCode, d.ScoaFunctionCode, d.ScoaRegionCode)));
     }
 
@@ -623,18 +637,19 @@ public class HrPayrollBudgetController : ControllerBase
             EligibleEmployees = dto.EligibleEmployees, EstimatedPayments = estimatedPayments,
             CurrentPortion = estimatedPayments, NonCurrentPortion = 0,
             FinancialYearId = dto.FinancialYearId,
-            ScoaItemCode = dto.ScoaItemCode, ScoaFundCode = dto.ScoaFundCode, ScoaFunctionCode = dto.ScoaFunctionCode
+            ScoaItemCode = dto.ScoaItemCode, ScoaFundCode = dto.ScoaFundCode, ScoaFunctionCode = dto.ScoaFunctionCode,
+            CreatedBy = GetCurrentActor()
         };
         _db.LongServiceAwards.Add(award);
         await _db.SaveChangesAsync();
-        await _audit.LogAsync("LongServiceAward", award.Id, "Created", "system", $"LSA for {dto.Department} {dto.MilestoneYears}yr created");
+        await _audit.LogAsync("LongServiceAward", award.Id, "Created", GetCurrentActor(), $"LSA for {dto.Department} {dto.MilestoneYears}yr created");
         return Ok(new LongServiceAwardDto(award.Id, award.Department, award.MilestoneYears, award.BenefitAmount, award.EligibleEmployees, award.EstimatedPayments, award.CurrentPortion, award.NonCurrentPortion, award.FinancialYearId, award.ScoaItemCode, award.ScoaFundCode, award.ScoaFunctionCode));
     }
 
     [HttpPost("long-service-awards/calculate-lsa-payments")]
     public async Task<IActionResult> CalculateLsaPayments([FromQuery] int financialYearId)
     {
-        var result = await _dboService.CalculateLongServiceAwards(financialYearId);
+        var result = await _dboService.CalculateLongServiceAwards(financialYearId, GetCurrentActor());
         return Ok(result.Select(l => new LongServiceAwardDto(l.Id, l.Department, l.MilestoneYears, l.BenefitAmount, l.EligibleEmployees, l.EstimatedPayments, l.CurrentPortion, l.NonCurrentPortion, l.FinancialYearId, l.ScoaItemCode, l.ScoaFundCode, l.ScoaFunctionCode)));
     }
 
@@ -650,14 +665,14 @@ public class HrPayrollBudgetController : ControllerBase
     [HttpPost("scenarios")]
     public async Task<IActionResult> CreateScenario([FromBody] CreatePayrollScenarioDto dto)
     {
-        var scenario = await _scenarioService.CreateScenario(dto);
+        var scenario = await _scenarioService.CreateScenario(dto, GetCurrentActor());
         return Ok(new PayrollScenarioDto(scenario.Id, scenario.Name, scenario.Description, scenario.SalaryIncreasePercent, scenario.VacancyFillingPercent, scenario.BenefitAdjustmentPercent, scenario.OvertimeAdjustmentPercent, scenario.TravelAdjustmentPercent, scenario.TotalBaselineCost, scenario.TotalScenarioCost, scenario.VarianceAmount, scenario.VariancePercent, scenario.Status.ToString(), scenario.FinancialYearId, scenario.CreatedBy, scenario.CreatedOn, scenario.ApprovedBy, scenario.ApprovedOn));
     }
 
     [HttpPost("scenarios/{id}/calculate")]
     public async Task<IActionResult> CalculateScenario(int id)
     {
-        var scenario = await _scenarioService.CalculateScenario(id);
+        var scenario = await _scenarioService.CalculateScenario(id, GetCurrentActor());
         return Ok(new PayrollScenarioDto(scenario.Id, scenario.Name, scenario.Description, scenario.SalaryIncreasePercent, scenario.VacancyFillingPercent, scenario.BenefitAdjustmentPercent, scenario.OvertimeAdjustmentPercent, scenario.TravelAdjustmentPercent, scenario.TotalBaselineCost, scenario.TotalScenarioCost, scenario.VarianceAmount, scenario.VariancePercent, scenario.Status.ToString(), scenario.FinancialYearId, scenario.CreatedBy, scenario.CreatedOn, scenario.ApprovedBy, scenario.ApprovedOn));
     }
 
@@ -682,7 +697,7 @@ public class HrPayrollBudgetController : ControllerBase
     [HttpPost("payroll-budget-lines/calculate-payroll-budget")]
     public async Task<IActionResult> CalculatePayrollBudget([FromQuery] int financialYearId)
     {
-        await _calcService.CalculatePostBudget(financialYearId);
+        await _calcService.CalculatePostBudget(financialYearId, GetCurrentActor());
         var posts = await _db.PostEstablishments.Where(p => p.FinancialYearId == financialYearId && p.IsActive).ToListAsync();
         var variableBenefits = await _db.VariableBenefitHours.Where(v => v.FinancialYearId == financialYearId).ToListAsync();
         var councillors = await _db.CouncillorPositions.Where(c => c.FinancialYearId == financialYearId).ToListAsync();
@@ -691,6 +706,7 @@ public class HrPayrollBudgetController : ControllerBase
         _db.PayrollBudgetLines.RemoveRange(_db.PayrollBudgetLines.Where(l => l.FinancialYearId == financialYearId));
         await _db.SaveChangesAsync();
 
+        var actor = GetCurrentActor();
         var groupedPosts = posts.GroupBy(p => p.Department ?? "Unknown");
         foreach (var group in groupedPosts)
         {
@@ -703,7 +719,8 @@ public class HrPayrollBudgetController : ControllerBase
                 Year1Amount = totalSalary, Year2Amount = Math.Round(totalSalary * 1.052m, 2), Year3Amount = Math.Round(totalSalary * 1.052m * 1.048m, 2),
                 Month01 = monthly, Month02 = monthly, Month03 = monthly, Month04 = monthly, Month05 = monthly, Month06 = monthly,
                 Month07 = monthly, Month08 = monthly, Month09 = monthly, Month10 = monthly, Month11 = monthly, Month12 = monthly,
-                Status = HrBudgetStatus.Draft, FinancialYearId = financialYearId, ScoaItemCode = "3000", ScoaFundCode = "CF"
+                Status = HrBudgetStatus.Draft, FinancialYearId = financialYearId, ScoaItemCode = "3000", ScoaFundCode = "CF",
+                CreatedBy = actor
             };
             _db.PayrollBudgetLines.Add(line);
         }
@@ -718,7 +735,8 @@ public class HrPayrollBudgetController : ControllerBase
                 Year1Amount = totalVariableBenefits, Year2Amount = Math.Round(totalVariableBenefits * 1.052m, 2), Year3Amount = Math.Round(totalVariableBenefits * 1.052m * 1.048m, 2),
                 Month01 = vbMonthly, Month02 = vbMonthly, Month03 = vbMonthly, Month04 = vbMonthly, Month05 = vbMonthly, Month06 = vbMonthly,
                 Month07 = vbMonthly, Month08 = vbMonthly, Month09 = vbMonthly, Month10 = vbMonthly, Month11 = vbMonthly, Month12 = vbMonthly,
-                Status = HrBudgetStatus.Draft, FinancialYearId = financialYearId, ScoaItemCode = "3000", ScoaFundCode = "CF"
+                Status = HrBudgetStatus.Draft, FinancialYearId = financialYearId, ScoaItemCode = "3000", ScoaFundCode = "CF",
+                CreatedBy = actor
             });
         }
 
@@ -732,7 +750,8 @@ public class HrPayrollBudgetController : ControllerBase
                 Year1Amount = totalCouncillorCost, Year2Amount = Math.Round(totalCouncillorCost * 1.045m, 2), Year3Amount = Math.Round(totalCouncillorCost * 1.045m * 1.045m, 2),
                 Month01 = cMonthly, Month02 = cMonthly, Month03 = cMonthly, Month04 = cMonthly, Month05 = cMonthly, Month06 = cMonthly,
                 Month07 = cMonthly, Month08 = cMonthly, Month09 = cMonthly, Month10 = cMonthly, Month11 = cMonthly, Month12 = cMonthly,
-                Status = HrBudgetStatus.Draft, FinancialYearId = financialYearId, ScoaItemCode = "3100", ScoaFundCode = "CF"
+                Status = HrBudgetStatus.Draft, FinancialYearId = financialYearId, ScoaItemCode = "3100", ScoaFundCode = "CF",
+                CreatedBy = actor
             });
         }
 
@@ -746,12 +765,13 @@ public class HrPayrollBudgetController : ControllerBase
                 Year1Amount = totalWardCost, Year2Amount = Math.Round(totalWardCost * 1.05m, 2), Year3Amount = Math.Round(totalWardCost * 1.05m * 1.05m, 2),
                 Month01 = wMonthly, Month02 = wMonthly, Month03 = wMonthly, Month04 = wMonthly, Month05 = wMonthly, Month06 = wMonthly,
                 Month07 = wMonthly, Month08 = wMonthly, Month09 = wMonthly, Month10 = wMonthly, Month11 = wMonthly, Month12 = wMonthly,
-                Status = HrBudgetStatus.Draft, FinancialYearId = financialYearId, ScoaItemCode = "3100", ScoaFundCode = "CF"
+                Status = HrBudgetStatus.Draft, FinancialYearId = financialYearId, ScoaItemCode = "3100", ScoaFundCode = "CF",
+                CreatedBy = actor
             });
         }
 
         await _db.SaveChangesAsync();
-        await _audit.LogAsync("PayrollBudgetLine", 0, "CalculateBudget", "system", $"Calculated payroll budget for FY {financialYearId}");
+        await _audit.LogAsync("PayrollBudgetLine", 0, "CalculateBudget", GetCurrentActor(), $"Calculated payroll budget for FY {financialYearId}");
         return Ok(await _db.PayrollBudgetLines.Where(l => l.FinancialYearId == financialYearId).Select(l => new PayrollBudgetLineDto(l.Id, l.Department, l.CostCategory.ToString(), l.SubCategory, l.Year1Amount, l.Year2Amount, l.Year3Amount, l.Month01, l.Month02, l.Month03, l.Month04, l.Month05, l.Month06, l.Month07, l.Month08, l.Month09, l.Month10, l.Month11, l.Month12, l.Status.ToString(), l.FinancialYearId, l.ScoaItemCode, l.ScoaFundCode, l.ScoaFunctionCode, l.ScoaRegionCode, l.ScoaCostingCode)).ToListAsync());
     }
 
@@ -760,14 +780,14 @@ public class HrPayrollBudgetController : ControllerBase
     {
         var version = await _db.BudgetVersions.FirstOrDefaultAsync(v => v.FinancialYearId == dto.FinancialYearId && v.Status == BudgetVersionStatus.Draft);
         if (version == null) return BadRequest("No active budget version found");
-        var result = await _stringService.GenerateBudgetStrings(version.Id, dto.FinancialYearId);
+        var result = await _stringService.GenerateBudgetStrings(version.Id, dto.FinancialYearId, GetCurrentActor());
         return Ok(result);
     }
 
     [HttpPost("payroll-budget-lines/validate-mscoa")]
     public async Task<IActionResult> ValidateMscoa([FromQuery] int financialYearId)
     {
-        var result = await _stringService.ValidateMscoaStrings(financialYearId);
+        var result = await _stringService.ValidateMscoaStrings(financialYearId, GetCurrentActor());
         return Ok(result);
     }
 
@@ -777,7 +797,7 @@ public class HrPayrollBudgetController : ControllerBase
         var lines = await _db.PayrollBudgetLines.Where(l => l.FinancialYearId == financialYearId && l.Status == HrBudgetStatus.Draft).ToListAsync();
         foreach (var line in lines) line.Status = HrBudgetStatus.Submitted;
         await _db.SaveChangesAsync();
-        await _audit.LogAsync("PayrollBudgetLine", 0, "SubmitAll", "system", $"Submitted {lines.Count} budget lines");
+        await _audit.LogAsync("PayrollBudgetLine", 0, "SubmitAll", GetCurrentActor(), $"Submitted {lines.Count} budget lines");
         return Ok(new { submitted = lines.Count });
     }
 
@@ -788,7 +808,7 @@ public class HrPayrollBudgetController : ControllerBase
         var approval = new HrPayrollBudgetApproval
         {
             EntityType = dto.EntityType, EntityId = dto.EntityId, Decision = decision,
-            Comments = dto.Comments, ApprovedBy = "system", ApprovedAt = DateTime.UtcNow
+            Comments = dto.Comments, ApprovedBy = GetCurrentActor(), ApprovedAt = DateTime.UtcNow
         };
         _db.HrPayrollBudgetApprovals.Add(approval);
 
@@ -799,7 +819,7 @@ public class HrPayrollBudgetController : ControllerBase
         }
 
         await _db.SaveChangesAsync();
-        await _audit.LogAsync("HrPayrollBudgetApproval", approval.Id, dto.Decision, "system", dto.Comments ?? "");
+        await _audit.LogAsync("HrPayrollBudgetApproval", approval.Id, dto.Decision, GetCurrentActor(), dto.Comments ?? "");
         return Ok(new HrPayrollBudgetApprovalDto(approval.Id, approval.EntityType, approval.EntityId, approval.Decision.ToString(), approval.Comments, approval.ApprovedBy, approval.ApprovedAt));
     }
 
@@ -834,7 +854,7 @@ public class HrPayrollBudgetController : ControllerBase
         if (!string.IsNullOrEmpty(dto.CostCategory)) lines = lines.Where(l => l.CostCategory.ToString() == dto.CostCategory).ToList();
         foreach (var line in lines) { line.Year1Amount += dto.AdjustmentAmount; line.Status = HrBudgetStatus.Draft; }
         await _db.SaveChangesAsync();
-        await _audit.LogAsync("PayrollBudgetLine", 0, "AmendBudget", "system", dto.Reason ?? $"Adjustment of {dto.AdjustmentAmount}");
+        await _audit.LogAsync("PayrollBudgetLine", 0, "AmendBudget", GetCurrentActor(), dto.Reason ?? $"Adjustment of {dto.AdjustmentAmount}");
         return Ok(new { amended = lines.Count });
     }
 
@@ -852,7 +872,7 @@ public class HrPayrollBudgetController : ControllerBase
             dbo.ClosingBalance = dbo.OpeningBalance + dbo.ServiceCost + dbo.InterestCost - dbo.BenefitPayments + dbo.ActuarialGainLoss;
         }
         await _db.SaveChangesAsync();
-        await _audit.LogAsync("DefinedBenefitObligation", 0, "AmendEstimates", "system", dto.Reason ?? "DBO estimates amended");
+        await _audit.LogAsync("DefinedBenefitObligation", 0, "AmendEstimates", GetCurrentActor(), dto.Reason ?? "DBO estimates amended");
         return Ok(new { amended = dbos.Count });
     }
 
@@ -882,7 +902,7 @@ public class HrPayrollBudgetController : ControllerBase
             default: return BadRequest("Invalid entity type");
         }
         await _db.SaveChangesAsync();
-        await _audit.LogAsync(dto.EntityType, dto.EntityId, "AmendMscoa", "system", $"mSCOA linkage updated");
+        await _audit.LogAsync(dto.EntityType, dto.EntityId, "AmendMscoa", GetCurrentActor(), $"mSCOA linkage updated");
         return Ok();
     }
 
@@ -896,7 +916,7 @@ public class HrPayrollBudgetController : ControllerBase
         hours.CalculatedCost = dto.EstimatedHours * dto.AverageRate;
         if (hours.HistoricalCost > 0) hours.VariancePercent = Math.Round((hours.CalculatedCost - hours.HistoricalCost!.Value) / hours.HistoricalCost.Value * 100, 2);
         await _db.SaveChangesAsync();
-        await _audit.LogAsync("VariableBenefitHours", dto.Id, "AmendHours", "system", dto.Reason ?? "Hours amended");
+        await _audit.LogAsync("VariableBenefitHours", dto.Id, "AmendHours", GetCurrentActor(), dto.Reason ?? "Hours amended");
         return Ok();
     }
 
@@ -922,7 +942,7 @@ public class HrPayrollBudgetController : ControllerBase
             line.Month12 = Math.Round(total * dto.Month12 / 100, 2);
         }
         await _db.SaveChangesAsync();
-        await _audit.LogAsync("PayrollBudgetLine", 0, "AmendPaymentPercentages", "system", "Payment percentages amended");
+        await _audit.LogAsync("PayrollBudgetLine", 0, "AmendPaymentPercentages", GetCurrentActor(), "Payment percentages amended");
         return Ok(new { amended = lines.Count });
     }
 }

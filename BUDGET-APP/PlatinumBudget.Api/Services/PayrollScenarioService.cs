@@ -16,7 +16,7 @@ public class PayrollScenarioService
         _audit = audit;
     }
 
-    public async Task<PayrollScenario> CreateScenario(CreatePayrollScenarioDto dto)
+    public async Task<PayrollScenario> CreateScenario(CreatePayrollScenarioDto dto, string actor = "system")
     {
         var baseline = await CalculateBaselineCost(dto.FinancialYearId);
 
@@ -31,17 +31,18 @@ public class PayrollScenarioService
             TravelAdjustmentPercent = dto.TravelAdjustmentPercent,
             TotalBaselineCost = baseline,
             FinancialYearId = dto.FinancialYearId,
-            Status = HrBudgetStatus.Draft
+            Status = HrBudgetStatus.Draft,
+            CreatedBy = actor
         };
 
         _db.PayrollScenarios.Add(scenario);
         await _db.SaveChangesAsync();
-        await _audit.LogAsync("PayrollScenario", scenario.Id, "Created", "system", $"Scenario '{dto.Name}' created");
+        await _audit.LogAsync("PayrollScenario", scenario.Id, "Created", actor, $"Scenario '{dto.Name}' created");
 
         return scenario;
     }
 
-    public async Task<PayrollScenario> CalculateScenario(int scenarioId)
+    public async Task<PayrollScenario> CalculateScenario(int scenarioId, string actor = "system")
     {
         var scenario = await _db.PayrollScenarios.FindAsync(scenarioId);
         if (scenario == null) throw new ArgumentException("Scenario not found");
@@ -91,7 +92,7 @@ public class PayrollScenarioService
         scenario.Status = HrBudgetStatus.Calculated;
 
         await _db.SaveChangesAsync();
-        await _audit.LogAsync("PayrollScenario", scenario.Id, "Calculated", "system", $"Scenario calculated: baseline={scenario.TotalBaselineCost}, scenario={scenario.TotalScenarioCost}");
+        await _audit.LogAsync("PayrollScenario", scenario.Id, "Calculated", actor, $"Scenario calculated: baseline={scenario.TotalBaselineCost}, scenario={scenario.TotalScenarioCost}");
 
         return scenario;
     }

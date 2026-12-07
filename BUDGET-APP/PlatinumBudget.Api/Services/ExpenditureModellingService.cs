@@ -55,7 +55,7 @@ public class ExpenditureModellingService
         }
     }
 
-    public async Task<ExpenditureScenario> CreateScenarioWithLines(string name, string? description, int financialYearId, decimal baseInflationPercent, decimal? demandAdjustmentPercent, string? justification, List<int>? expenditureCategoryIds)
+    public async Task<ExpenditureScenario> CreateScenarioWithLines(string name, string? description, int financialYearId, decimal baseInflationPercent, decimal? demandAdjustmentPercent, string? justification, List<int>? expenditureCategoryIds, string actor = "system")
     {
         var scenario = new ExpenditureScenario
         {
@@ -66,7 +66,7 @@ public class ExpenditureModellingService
             DemandAdjustmentPercent = demandAdjustmentPercent,
             Justification = justification,
             Status = CreditorApprovalStatus.Draft,
-            CreatedBy = "system"
+            CreatedBy = actor
         };
         _db.ExpenditureScenarios.Add(scenario);
         await _db.SaveChangesAsync();
@@ -108,7 +108,7 @@ public class ExpenditureModellingService
         await CalculateScenarioLines(scenario);
         await _db.SaveChangesAsync();
 
-        await _audit.LogAsync("ExpenditureScenario", scenario.Id, "Created", "system", $"Scenario '{name}' with {categories.Count} category lines at {baseInflationPercent}% inflation");
+        await _audit.LogAsync("ExpenditureScenario", scenario.Id, "Created", actor, $"Scenario '{name}' with {categories.Count} category lines at {baseInflationPercent}% inflation");
 
         return scenario;
     }

@@ -20,7 +20,9 @@ public class ValidationService
         var strings = await _db.BudgetStrings
             .Include(s => s.ScoaItem).Include(s => s.ScoaFund).Include(s => s.ScoaFunction)
             .Include(s => s.ScoaProjectNav).Include(s => s.ScoaRegion).Include(s => s.ScoaCosting).Include(s => s.ScoaMsc)
-            .Where(s => s.BudgetVersionId == versionId)
+            .Where(s => s.BudgetVersionId == versionId
+                // BILB4: Only validate promoted BillingBudget strings
+                && (s.SourceModule != SourceModule.BillingBudget || s.IsPromoted))
             .ToListAsync();
 
         var results = new List<Models.ValidationResult>();

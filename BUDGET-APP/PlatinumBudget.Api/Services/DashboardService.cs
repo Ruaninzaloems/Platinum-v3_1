@@ -28,7 +28,10 @@ public class DashboardService
             ?? allVersions.FirstOrDefault(v => v.Status == BudgetVersionStatus.Locked)
             ?? allVersions.FirstOrDefault(v => v.Status == BudgetVersionStatus.Approved)
             ?? allVersions.OrderByDescending(v => v.BudgetStrings.Count).FirstOrDefault();
-        var allStrings = activeVersion?.BudgetStrings.ToList() ?? new List<BudgetString>();
+        // BILB4: Only count promoted BillingBudget strings to avoid double-counting staged drafts
+        var allStrings = activeVersion?.BudgetStrings
+            .Where(s => s.SourceModule != SourceModule.BillingBudget || s.IsPromoted).ToList()
+            ?? new List<BudgetString>();
 
         var revenueItemCodes = new[] { "1100", "1200", "1300", "1400", "1500", "1600", "1700", "1800", "1900", "2000" };
         var capitalItemCodes = new[] { "7000", "8000" };
@@ -50,7 +53,9 @@ public class DashboardService
         var monthlyTrend = months.Select((m, i) => new MonthlyTrendDto(m, totalY1 / 12 * (i + 1), totalY1 / 12 * (i + 1) * (0.85m + (decimal)new Random(i).NextDouble() * 0.3m))).ToList();
 
         var versionStatuses = allVersions.Select(v => new VersionStatusDto(
-            v.Id, v.VersionName, v.VersionType.ToString(), v.Status.ToString(), v.CreatedOn, v.BudgetStrings.Count
+            v.Id, v.VersionName, v.VersionType.ToString(), v.Status.ToString(), v.CreatedOn,
+            // BILB4: Only count promoted BillingBudget strings
+            v.BudgetStrings.Count(s => s.SourceModule != SourceModule.BillingBudget || s.IsPromoted)
         )).ToList();
 
         var stringsWithDept = allStrings.Where(s => s.Project?.Department != null).ToList();
@@ -90,7 +95,8 @@ public class DashboardService
 
         var revenueItemCodes = new[] { "1100", "1200", "1300", "1400", "1500", "1600", "1700", "1800", "1900", "2000" };
         var capitalItemCodes = new[] { "7000", "8000" };
-        var allStrings = v.BudgetStrings.ToList();
+        // BILB4: Only include promoted BillingBudget strings in totals/groupings
+        var allStrings = v.BudgetStrings.Where(s => s.SourceModule != SourceModule.BillingBudget || s.IsPromoted).ToList();
 
         var totalRev = allStrings.Where(s => revenueItemCodes.Contains(s.ScoaItem.Code)).Sum(s => s.Year1Amount);
         var totalCap = allStrings.Where(s => capitalItemCodes.Contains(s.ScoaItem.Code)).Sum(s => s.Year1Amount);
@@ -116,7 +122,9 @@ public class DashboardService
     {
         var strings = await _db.BudgetStrings
             .Include(s => s.ScoaItem)
-            .Where(s => s.BudgetVersionId == versionId)
+            .Where(s => s.BudgetVersionId == versionId
+                // BILB4: Only count promoted BillingBudget strings in MTREF summary
+                && (s.SourceModule != SourceModule.BillingBudget || s.IsPromoted))
             .ToListAsync();
 
         var revenueItemCodes = new[] { "1100", "1200", "1300", "1400", "1500", "1600", "1700", "1800", "1900", "2000" };

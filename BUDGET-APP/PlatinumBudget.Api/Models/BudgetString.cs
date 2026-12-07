@@ -39,6 +39,10 @@ public class BudgetString
     public string? Description { get; set; }
     public string? Hash { get; set; }
 
+    // BILB4: staging gate — false until the associated batch is Approved
+    public bool IsPromoted { get; set; } = false;
+    public int? BillingBudgetStringBatchId { get; set; }
+
     public string CreatedBy { get; set; } = string.Empty;
     public DateTime CreatedOn { get; set; } = DateTime.UtcNow;
     public string? ModifiedBy { get; set; }

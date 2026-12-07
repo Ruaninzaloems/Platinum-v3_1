@@ -16,7 +16,7 @@ public class HrPayrollCalculationService
         _audit = audit;
     }
 
-    public async Task<List<PostEstablishment>> CalculatePostBudget(int financialYearId)
+    public async Task<List<PostEstablishment>> CalculatePostBudget(int financialYearId, string actor = "system")
     {
         var posts = await _db.PostEstablishments
             .Where(p => p.FinancialYearId == financialYearId && p.IsActive)
@@ -63,17 +63,17 @@ public class HrPayrollCalculationService
             decimal employerContributions = baseSalary * 0.20m;
             post.AnnualSalary = Math.Round(baseSalary, 2);
             post.TotalCostToMunicipality = Math.Round(baseSalary + employerContributions, 2);
-            post.ModifiedBy = "HrPayrollCalc";
+            post.ModifiedBy = actor;
             post.ModifiedOn = DateTime.UtcNow;
         }
 
         await _db.SaveChangesAsync();
-        await _audit.LogAsync("PostEstablishment", 0, "PostBudgetCalculated", "system", $"Calculated budget for {posts.Count} posts in FY {financialYearId}");
+        await _audit.LogAsync("PostEstablishment", 0, "PostBudgetCalculated", actor, $"Calculated budget for {posts.Count} posts in FY {financialYearId}");
 
         return posts;
     }
 
-    public async Task<List<PostEstablishment>> CalculateSalaryIncrease(int financialYearId, string? employeeCategory, string? bargainingUnit, decimal increasePercentage)
+    public async Task<List<PostEstablishment>> CalculateSalaryIncrease(int financialYearId, string? employeeCategory, string? bargainingUnit, decimal increasePercentage, string actor = "system")
     {
         var query = _db.PostEstablishments
             .Where(p => p.FinancialYearId == financialYearId && p.IsActive && p.Status == PostStatus.Filled);
@@ -90,17 +90,17 @@ public class HrPayrollCalculationService
             var factor = 1 + increasePercentage / 100;
             post.AnnualSalary = Math.Round(post.AnnualSalary * factor, 2);
             post.TotalCostToMunicipality = Math.Round(post.AnnualSalary * 1.20m, 2);
-            post.ModifiedBy = "SalaryIncrease";
+            post.ModifiedBy = actor;
             post.ModifiedOn = DateTime.UtcNow;
         }
 
         await _db.SaveChangesAsync();
-        await _audit.LogAsync("SalaryIncrease", 0, "SalaryIncreaseApplied", "system", $"Applied {increasePercentage}% increase to {posts.Count} posts");
+        await _audit.LogAsync("SalaryIncrease", 0, "SalaryIncreaseApplied", actor, $"Applied {increasePercentage}% increase to {posts.Count} posts");
 
         return posts;
     }
 
-    public async Task<List<PostEstablishment>> CalculateNotchProgression(int financialYearId, string? bargainingUnit)
+    public async Task<List<PostEstablishment>> CalculateNotchProgression(int financialYearId, string? bargainingUnit, string actor = "system")
     {
         var query = _db.PostEstablishments
             .Where(p => p.FinancialYearId == financialYearId && p.IsActive && p.Status == PostStatus.Filled);
@@ -123,18 +123,18 @@ public class HrPayrollCalculationService
                 post.SalaryNotch = nextNotch.Notch;
                 post.AnnualSalary = nextNotch.AnnualAmount;
                 post.TotalCostToMunicipality = Math.Round(nextNotch.AnnualAmount * 1.20m, 2);
-                post.ModifiedBy = "NotchProgression";
+                post.ModifiedBy = actor;
                 post.ModifiedOn = DateTime.UtcNow;
             }
         }
 
         await _db.SaveChangesAsync();
-        await _audit.LogAsync("PostEstablishment", 0, "NotchProgressionApplied", "system", $"Applied notch progression to {posts.Count} posts");
+        await _audit.LogAsync("PostEstablishment", 0, "NotchProgressionApplied", actor, $"Applied notch progression to {posts.Count} posts");
 
         return posts;
     }
 
-    public async Task<List<TemporaryContract>> CalculateTemporaryContractBudget(int financialYearId)
+    public async Task<List<TemporaryContract>> CalculateTemporaryContractBudget(int financialYearId, string actor = "system")
     {
         var contracts = await _db.TemporaryContracts
             .Where(c => c.FinancialYearId == financialYearId)
@@ -166,12 +166,12 @@ public class HrPayrollCalculationService
         }
 
         await _db.SaveChangesAsync();
-        await _audit.LogAsync("TemporaryContract", 0, "ContractBudgetCalculated", "system", $"Calculated budget for {contracts.Count} contracts");
+        await _audit.LogAsync("TemporaryContract", 0, "ContractBudgetCalculated", actor, $"Calculated budget for {contracts.Count} contracts");
 
         return contracts;
     }
 
-    public async Task<List<CouncillorPosition>> CalculateCouncillorBudget(int financialYearId, decimal anticipatedIncreasePercent)
+    public async Task<List<CouncillorPosition>> CalculateCouncillorBudget(int financialYearId, decimal anticipatedIncreasePercent, string actor = "system")
     {
         var positions = await _db.CouncillorPositions
             .Where(p => p.FinancialYearId == financialYearId)
@@ -187,12 +187,12 @@ public class HrPayrollCalculationService
         }
 
         await _db.SaveChangesAsync();
-        await _audit.LogAsync("CouncillorPosition", 0, "CouncillorBudgetCalculated", "system", $"Calculated councillor budget for {positions.Count} positions at {anticipatedIncreasePercent}% increase");
+        await _audit.LogAsync("CouncillorPosition", 0, "CouncillorBudgetCalculated", actor, $"Calculated councillor budget for {positions.Count} positions at {anticipatedIncreasePercent}% increase");
 
         return positions;
     }
 
-    public async Task<List<WardCommitteeBudget>> CalculateWardCommitteeBudget(int financialYearId, decimal anticipatedRateIncreasePercent)
+    public async Task<List<WardCommitteeBudget>> CalculateWardCommitteeBudget(int financialYearId, decimal anticipatedRateIncreasePercent, string actor = "system")
     {
         var wards = await _db.WardCommitteeBudgets
             .Where(w => w.FinancialYearId == financialYearId)
@@ -206,12 +206,12 @@ public class HrPayrollCalculationService
         }
 
         await _db.SaveChangesAsync();
-        await _audit.LogAsync("WardCommitteeBudget", 0, "WardBudgetCalculated", "system", $"Calculated ward committee budget for {wards.Count} wards at {anticipatedRateIncreasePercent}% increase");
+        await _audit.LogAsync("WardCommitteeBudget", 0, "WardBudgetCalculated", actor, $"Calculated ward committee budget for {wards.Count} wards at {anticipatedRateIncreasePercent}% increase");
 
         return wards;
     }
 
-    public async Task<List<VariableBenefitHours>> CalculateVariableBenefits(int financialYearId)
+    public async Task<List<VariableBenefitHours>> CalculateVariableBenefits(int financialYearId, string actor = "system")
     {
         var benefits = await _db.VariableBenefitHours
             .Where(v => v.FinancialYearId == financialYearId)
@@ -227,12 +227,12 @@ public class HrPayrollCalculationService
         }
 
         await _db.SaveChangesAsync();
-        await _audit.LogAsync("VariableBenefitHours", 0, "VariableBenefitsCalculated", "system", $"Calculated variable benefits for {benefits.Count} entries");
+        await _audit.LogAsync("VariableBenefitHours", 0, "VariableBenefitsCalculated", actor, $"Calculated variable benefits for {benefits.Count} entries");
 
         return benefits;
     }
 
-    public async Task<List<TravelRequirement>> CalculateTravelBudget(int financialYearId)
+    public async Task<List<TravelRequirement>> CalculateTravelBudget(int financialYearId, string actor = "system")
     {
         var requirements = await _db.TravelRequirements
             .Where(t => t.FinancialYearId == financialYearId)
@@ -258,12 +258,12 @@ public class HrPayrollCalculationService
         }
 
         await _db.SaveChangesAsync();
-        await _audit.LogAsync("TravelRequirement", 0, "TravelBudgetCalculated", "system", $"Calculated travel budget for {requirements.Count} requirements");
+        await _audit.LogAsync("TravelRequirement", 0, "TravelBudgetCalculated", actor, $"Calculated travel budget for {requirements.Count} requirements");
 
         return requirements;
     }
 
-    public async Task<List<PerformanceBonus>> CalculatePerformanceBonus(int financialYearId)
+    public async Task<List<PerformanceBonus>> CalculatePerformanceBonus(int financialYearId, string actor = "system")
     {
         var bonuses = await _db.PerformanceBonuses
             .Where(b => b.FinancialYearId == financialYearId)
@@ -275,7 +275,7 @@ public class HrPayrollCalculationService
         }
 
         await _db.SaveChangesAsync();
-        await _audit.LogAsync("PerformanceBonus", 0, "BonusBudgetCalculated", "system", $"Calculated performance bonus for {bonuses.Count} entries");
+        await _audit.LogAsync("PerformanceBonus", 0, "BonusBudgetCalculated", actor, $"Calculated performance bonus for {bonuses.Count} entries");
 
         return bonuses;
     }

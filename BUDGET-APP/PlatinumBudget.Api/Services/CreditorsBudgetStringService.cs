@@ -16,7 +16,7 @@ public class CreditorsBudgetStringService
         _audit = audit;
     }
 
-    public async Task<GenerateBudgetStringsResultDto> GenerateBudgetStrings(int budgetVersionId, int financialYearId)
+    public async Task<GenerateBudgetStringsResultDto> GenerateBudgetStrings(int budgetVersionId, int financialYearId, string actor = "system")
     {
         var version = await _db.BudgetVersions.FindAsync(budgetVersionId);
         if (version == null) throw new ArgumentException("Budget version not found");
@@ -81,7 +81,7 @@ public class CreditorsBudgetStringService
                     var prop = typeof(BudgetString).GetProperty($"Month{(i + 1):D2}");
                     prop?.SetValue(existing, Math.Round(m[i], 2));
                 }
-                existing.ModifiedBy = "CreditorsBudget";
+                existing.ModifiedBy = actor;
                 existing.ModifiedOn = DateTime.UtcNow;
                 updated++;
             }
@@ -107,7 +107,7 @@ public class CreditorsBudgetStringService
                     Month10 = Math.Round(m[9], 2), Month11 = Math.Round(m[10], 2), Month12 = Math.Round(m[11], 2),
                     Description = $"Creditors Budget - {group.First().ExpenditureCategory.Name}",
                     OriginRefId = $"CRB-{financialYearId}",
-                    CreatedBy = "CreditorsBudget"
+                    CreatedBy = actor
                 };
                 _db.BudgetStrings.Add(bs);
                 generated++;
@@ -115,7 +115,7 @@ public class CreditorsBudgetStringService
         }
 
         await _db.SaveChangesAsync();
-        await _audit.LogAsync("BudgetString", budgetVersionId, "CreditorsBudgetGenerated", "system", $"Generated {generated} new, updated {updated} creditors budget strings");
+        await _audit.LogAsync("BudgetString", budgetVersionId, "CreditorsBudgetGenerated", actor, $"Generated {generated} new, updated {updated} creditors budget strings");
 
         return new GenerateBudgetStringsResultDto(generated, updated, warnings);
     }

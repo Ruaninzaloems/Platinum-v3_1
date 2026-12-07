@@ -466,7 +466,140 @@ and `GET /api/ems/plan-project/plan-project?pageSize=5` — the exact endpoint t
 returned `200`) versus bare `/api` → `:3000` (Assets), concretely confirming both the bug's real impact
 and the fix's correctness without needing to click through the actual shell UI.
 
+### Seventh pass (2026-12-04): major standalone evolution — auth/audit actor, cost-reflective tariffs, property rates, external billing
+
+Ran via `Platinum-v3-sync`'s automated worker. The standalone had significant new functionality since the
+sixth pass:
+
+**Backend — new subsystems synced:**
+- **Auth/audit actor pattern**: Standalone added `BudgetControllerBase` (inherits `ControllerBase`),
+  `IActorProvider` interface, `HttpSessionActorProvider` (reads from `HttpContext.User`), `[Authorize]`
+  on all controllers, and `GetCurrentActor()` for audit trails. **Monorepo adaptation**: copied the
+  infrastructure but `BudgetControllerBase.GetCurrentActor()` returns `"system"` as fallback instead of
+  throwing (standalone throws). `[Authorize]` and `[AllowAnonymous]` attributes **stripped** because the
+  monorepo's Program.cs has no auth middleware configured. Once POS JWT auth is wired into Budget's
+  backend (see MASTER.md), add `[Authorize]` back — the actor resolution will automatically work.
+- **Cost-reflective tariff methodology (BILB12)**: `CostReflectiveTariffModel`,
+  `TariffImplementationPlan` models + `CostReflectiveTariffService` + BillingBudgetController endpoints.
+- **Property rates (BILB2 / GRAP 23)**: `PropertyRatesProjection` model + BillingBudgetController
+  endpoints (create, submit, approve, import CSV/XLSX) + frontend page + route + nav entry.
+- **Billing budget string batches (BILB4)**: `BillingBudgetStringBatch` model + `IsPromoted` filter
+  across ReportsController, ProjectsController (BILB4: only count promoted BillingBudget strings).
+- **Scenario comparison snapshots**: `ScenarioComparisonSnapshot`, `ScenarioComparisonSnapshotLine`
+  models for MFMA §17 auditability.
+- **External billing integration**: `Integrations/ExternalBilling/` directory (11 files) +
+  `ExternalConsumerDataController` — reads consumer data from EMS SQL Server via Dapper. Requires
+  `EMSDatabase` connection string in appsettings (not yet configured).
+- **New packages**: ClosedXML 0.104.2, CsvHelper 33.0.1, QuestPDF 2025.4.0, Dapper 2.1.35,
+  EF Core InMemory 10.0.3.
+- **HrPayrollCalculationService**: All calculate methods now accept `string actor = "system"` parameter
+  for audit trails.
+
+**Backend — NOT synced (standalone-only auth):**
+- `Auth/CredentialStore.cs`, `Auth/JwtSettings.cs`, `Controllers/AuthController.cs` — standalone's own
+  JWT auth setup. Monorepo uses POS-API JWT; these would conflict. Do not sync.
+- `Microsoft.AspNetCore.Authentication.JwtBearer` package — not added to monorepo csproj.
+
+**Frontend — new files synced:**
+- `pages/billing/property-rates/property-rates.page.ts` (new page, 1224 lines)
+- `core/services/external-consumer.service.ts` (adapted: uses `environment.apiPrefix` instead of
+  standalone's `environment.consumerDataApiBaseUrl`)
+- `core/models/external-consumer.models.ts` (verbatim copy)
+- Route: `billing/property-rates` added to `routes.ts`
+- Nav: "Property Rates (GRAP 23)" added to Billing Budgeting group in shell.component.ts
+
+**Frontend — updated:**
+- `core/services/api.service.ts`: 6 new property-rates methods added
+- `core/services/constants-api.service.ts`: Added `finYearText` parameter to search methods,
+  added `*ById` methods for 5 segment types, `searchScoaProjectConsolidated`,
+  `getBudgetUsedScoaSegments`
+
+**Frontend — NOT synced:**
+- `pages/billing/consumers/consumers.page.ts` — standalone redesigned to use external billing API types
+  (`ExternalConsumerService`). Monorepo still uses local `ConsumerCategory` tables. Requires the
+  EMSDatabase connection string and a frontend migration to the new data source.
+- Standalone's `auth.guard.ts`, `auth.interceptor.ts`, `auth.service.ts`, `login.page.ts` — new auth
+  stack, NOT copied per monorepo auth policy.
+
+**Verification**: `dotnet build -c Release` (0 errors), `tsc --noEmit` (0 errors), bare `/api/` grep
+(only stale dead `services/constants-api.service.ts`), `.tab-content` overrides intact, nav audited.
+Runtime spot-check not performed (curl/WebFetch denied in unattended mode).
+
+### Eighth pass (2026-12-07): billing subsystem gaps from 7th pass — BILB4/5/6/28/29 guardrails, service rewrites, frontend billing pages
+
+Ran via `Platinum-v3-sync`'s automated worker. No new standalone commits since the 7th pass (2026-12-04).
+The 7th pass synced new subsystems (property rates, external billing, auth/audit actor pattern) but left
+gaps in the billing subsystem's existing files — the services and pages that were rewritten in the
+standalone with BILB guardrails, audit trails, and split-approval workflows.
+
+**Backend — synced (service rewrites):**
+- `BillingBudgetStringService.cs` — rewritten (124→433 lines): BILB4 approval gate, BILB28/29 mSCOA
+  validation report, guardrails A.2/A.3/C.9/H.27/H.29. The old version had no validation or
+  approval-gate logic.
+- `RebateProjectionService.cs` — rewritten (129→165 lines): BILB5/6 indigent-vs-other rebate category
+  tracking, guardrails D.16/B.7/E.20/E.17. Now reads from ConsumerCategoryServices instead of a
+  flat hardcoded 15% indigent estimate.
+- `RevenueProjectionService.cs` — rewritten (147→246 lines): GRAP 9/23 service-charge separation,
+  guardrails E.20/C.12/C.13/H.26/B.5/B.6. Proper mSCOA code mapping via Section71_NTMapping.
+- `TariffModellingService.cs` — added guardrail H.26 warnings + actor parameter.
+- `DashboardService.cs` — added BILB4 `IsPromoted` filter (only promoted BillingBudget strings counted).
+- `VirementService.cs` — added BILB4 `IsPromoted` filter across all 5 budget-string lookups.
+- `ExpenditureModellingService.cs`, `ExpenditureProjectionService.cs`, `PlanningSpService.cs`,
+  `DefinedBenefitService.cs`, `HrPayrollBudgetStringService.cs`, `CreditorsBudgetStringService.cs`,
+  `HrPayrollCalculationService.cs` — synced for actor-parameter compatibility with updated controllers.
+- `BillingBudgetDtos.cs` — added scenario-comparison snapshot DTOs, section reorganization.
+- `BudgetString.cs`, `BillingBudget.cs` — model additions.
+- Controllers (7 files) — synced with `[Authorize]`/`[AllowAnonymous]` stripped per monorepo auth policy.
+- `BudgetDbContext.cs` — synced; 4 monorepo-only DbSet lines (Plan_ProjectFunctions etc.) preserved.
+
+**Frontend — synced (billing page rewrites):**
+- `pages/billing/draft-budget/draft-budget.page.ts` — major rewrite (345→648 lines): BILB4 string
+  approval gate UI, BILB28/29 mSCOA validation button, integration status bar with property-rates
+  and rebates approval counts, RouterLink for drill-through.
+- `pages/billing/rebates/rebates.page.ts` — rewrite (338→572 lines): BILB5/6 split into Indigent vs
+  Other tab views with separate approval workflows, audit trail section, return-for-revision.
+- `pages/billing/revenue/revenue.page.ts` — rewrite (349→469 lines): audit trail section with
+  history loading, action error banner, return-for-revision workflow.
+- `pages/billing/scenarios/scenarios.page.ts` — rewrite (1100→1365 lines): error handling for
+  WPB/electricity/sanitation/water project budget loading, snapshot comparison UI,
+  AuthService reference removed (was only used for logout-on-401, not needed in monorepo).
+- `core/services/api.service.ts` — added 25+ new methods: comparison snapshots, PDF download,
+  rebate split-workflow (return/approve-all indigent/other), BILB4 budget-string-batch endpoints,
+  BILB28/29 mSCOA validation, BILB12 cost-reflective tariffs, tariff scenario submit/return/reject,
+  revenue projection return + audit history, rebate projection audit history. Auth methods (login,
+  getMe, logout) removed. ConsumerCategory/ProjectedBill methods retained (monorepo-only).
+- `core/models/budget.models.ts` — synced; `ConsumerCategory`, `ProjectedBill`, `ProjectedBillLine`
+  re-added as monorepo-only types (consumers.page.ts depends on them).
+- 4 new spec files: `scenarios.page.spec.ts`, `scenarios.page.project-budget.spec.ts`,
+  `scenarios.page.snapshot.spec.ts`, `property-rates.page.spec.ts`.
+
+**Nav audit — 3 fixes:**
+- "Consumer Categories" → "Consumer Data" (standalone renamed), icon `groups` → `people`
+- "Rebate Management" → "Rebates" (standalone label)
+- Analytics icon `trending_up` → `insights` (matches standalone)
+
+**Frontend — NOT synced (unchanged from 7th pass):**
+- `consumers.page.ts` — still uses monorepo-only `ConsumerCategory` local tables; standalone
+  redesigned to use `ExternalConsumerService`. Requires EMSDatabase connection string to migrate.
+- Standalone's auth files (`auth.guard.ts`, `auth.interceptor.ts`, `auth.service.ts`, `login.page.ts`)
+
+**Verification**: `dotnet build -c Release` (0 errors), `tsc --noEmit` (0 errors), bare `/api/` grep
+clean (only stale dead `services/constants-api.service.ts`), `.tab-content` overrides intact, nav
+audited and fixed. Runtime spot-check not performed (curl/WebFetch denied in unattended mode).
+
 ---
+
+## Do not revert (fixed 2026-12-07, before the pass was committed)
+
+- **Schema upgrades are not carried over by a code diff.** `EnsureCreated` does nothing on an existing database,
+  so every new entity or column needs upstream's `ALTER ... IF NOT EXISTS` / `CREATE TABLE IF NOT EXISTS` statements
+  in the monorepo `Program.cs` startup block. The 2026-12-07 pass brought the models but not the statements; they
+  were ported from upstream `Program.cs` afterwards (a clean build does not catch this). On every pass, compare
+  upstream's SQL statements with the monorepo's before reporting success.
+- `CostReflectiveTariffModels.ReturnFlowPercent`, `WastewaterTreatedVolume` and `NetworkDemandKva` are nullable here
+  (upstream's `NOT NULL` would reject the NULL that EF writes).
+- `BillingBudgetController.PushToDraft` uses `GetCurrentActor()`, not a 401 on a missing session: this API has no
+  authentication middleware, so upstream's check refuses every call and signs the user out of the shell.
 
 ## General principles (apply to every module, every sync — carried over from the general playbook)
 

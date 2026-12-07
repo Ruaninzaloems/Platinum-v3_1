@@ -134,8 +134,10 @@ public class VirementService
 
     public async Task<BudgetSummaryDto> GetBudgetSummaryAsync(int budgetVersionId, int itemId, int fundId, int functionId, int projectId, int regionId, int costingId, int mscId)
     {
+        // BILB4: Only look up promoted BillingBudget strings for budget summaries
         var budgetString = await _db.BudgetStrings.FirstOrDefaultAsync(s =>
             s.BudgetVersionId == budgetVersionId &&
+            (s.SourceModule != SourceModule.BillingBudget || s.IsPromoted) &&
             s.ScoaItemId == itemId && s.ScoaFundId == fundId &&
             s.ScoaFunctionId == functionId && s.ScoaProjectId == projectId &&
             s.ScoaRegionId == regionId && s.ScoaCostingId == costingId && s.ScoaMscId == mscId);
@@ -144,6 +146,7 @@ public class VirementService
         {
             budgetString = await _db.BudgetStrings.FirstOrDefaultAsync(s =>
                 s.BudgetVersionId == budgetVersionId &&
+                (s.SourceModule != SourceModule.BillingBudget || s.IsPromoted) &&
                 s.ScoaItemId == itemId && s.ScoaFundId == fundId &&
                 s.ScoaFunctionId == functionId && s.ScoaProjectId == projectId);
         }
@@ -237,8 +240,10 @@ public class VirementService
         var fromProject = await _db.ScoaProjects.FindAsync(dto.FromScoaProjectId);
         var toProject = await _db.ScoaProjects.FindAsync(dto.ToScoaProjectId);
 
+        // BILB4: Only look up promoted BillingBudget strings for rule enforcement
         var fromBudgetString = await _db.BudgetStrings.FirstOrDefaultAsync(s =>
             s.BudgetVersionId == dto.BudgetVersionId &&
+            (s.SourceModule != SourceModule.BillingBudget || s.IsPromoted) &&
             s.ScoaItemId == dto.FromScoaItemId && s.ScoaFundId == dto.FromScoaFundId &&
             s.ScoaFunctionId == dto.FromScoaFunctionId && s.ScoaProjectId == dto.FromScoaProjectId);
 
@@ -347,8 +352,10 @@ public class VirementService
             ToAvailableBudget = toSummary.AvailableBudget
         };
 
+        // BILB4: Only look up promoted BillingBudget strings for threshold calculation
         var fromString = await _db.BudgetStrings.FirstOrDefaultAsync(s =>
             s.BudgetVersionId == dto.BudgetVersionId &&
+            (s.SourceModule != SourceModule.BillingBudget || s.IsPromoted) &&
             s.ScoaItemId == dto.FromScoaItemId && s.ScoaFundId == dto.FromScoaFundId &&
             s.ScoaFunctionId == dto.FromScoaFunctionId && s.ScoaProjectId == dto.FromScoaProjectId);
 
@@ -460,14 +467,17 @@ public class VirementService
 
     private async Task PostVirementAsync(VirementRequest v, ApprovalActionDto dto)
     {
+        // BILB4: Only apply virements to promoted BillingBudget strings
         var fromString = await _db.BudgetStrings.FirstOrDefaultAsync(s =>
             s.BudgetVersionId == v.BudgetVersionId &&
+            (s.SourceModule != SourceModule.BillingBudget || s.IsPromoted) &&
             s.ScoaItemId == v.FromScoaItemId && s.ScoaFundId == v.FromScoaFundId &&
             s.ScoaFunctionId == v.FromScoaFunctionId && s.ScoaProjectId == v.FromScoaProjectId &&
             s.ScoaRegionId == v.FromScoaRegionId && s.ScoaCostingId == v.FromScoaCostingId && s.ScoaMscId == v.FromScoaMscId);
 
         var toStr = await _db.BudgetStrings.FirstOrDefaultAsync(s =>
             s.BudgetVersionId == v.BudgetVersionId &&
+            (s.SourceModule != SourceModule.BillingBudget || s.IsPromoted) &&
             s.ScoaItemId == v.ToScoaItemId && s.ScoaFundId == v.ToScoaFundId &&
             s.ScoaFunctionId == v.ToScoaFunctionId && s.ScoaProjectId == v.ToScoaProjectId &&
             s.ScoaRegionId == v.ToScoaRegionId && s.ScoaCostingId == v.ToScoaCostingId && s.ScoaMscId == v.ToScoaMscId);

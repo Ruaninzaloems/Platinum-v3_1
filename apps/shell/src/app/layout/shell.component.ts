@@ -1271,9 +1271,10 @@ export class ShellComponent implements OnInit, OnDestroy {
       items: [
         { label: 'Service & Tariffs', icon: 'receipt_long', route: '/billing/tariffs' },
         { label: 'Tariff Scenarios', icon: 'compare_arrows', route: '/billing/scenarios' },
-        { label: 'Consumer Categories', icon: 'groups', route: '/billing/consumers' },
+        { label: 'Consumer Data', icon: 'people', route: '/billing/consumers' },
         { label: 'Revenue Projections', icon: 'trending_up', route: '/billing/revenue' },
-        { label: 'Rebate Management', icon: 'discount', route: '/billing/rebates' },
+        { label: 'Property Rates (GRAP 23)', icon: 'home_work', route: '/billing/property-rates' },
+        { label: 'Rebates', icon: 'discount', route: '/billing/rebates' },
         { label: 'Draft Revenue Budget', icon: 'summarize', route: '/billing/draft-budget' }
       ]
     },
@@ -1304,7 +1305,7 @@ export class ShellComponent implements OnInit, OnDestroy {
       items: [
         { label: 'Validation', icon: 'verified', route: '/validation' },
         { label: 'Reports', icon: 'description', route: '/reports' },
-        { label: 'Analytics', icon: 'trending_up', route: '/analytics' }
+        { label: 'Analytics', icon: 'insights', route: '/analytics' }
       ]
     }
   ];

@@ -16,7 +16,7 @@ public class DefinedBenefitService
         _audit = audit;
     }
 
-    public async Task<List<DefinedBenefitObligation>> CalculateDboMovements(int financialYearId, decimal discountRate, decimal inflationRate, decimal salaryGrowthRate)
+    public async Task<List<DefinedBenefitObligation>> CalculateDboMovements(int financialYearId, decimal discountRate, decimal inflationRate, decimal salaryGrowthRate, string actor = "system")
     {
         var obligations = await _db.DefinedBenefitObligations
             .Where(d => d.FinancialYearId == financialYearId)
@@ -38,12 +38,12 @@ public class DefinedBenefitService
         }
 
         await _db.SaveChangesAsync();
-        await _audit.LogAsync("DefinedBenefitObligation", 0, "DboMovementsCalculated", "system", $"Calculated DBO movements for {obligations.Count} entries in FY {financialYearId}");
+        await _audit.LogAsync("DefinedBenefitObligation", 0, "DboMovementsCalculated", actor, $"Calculated DBO movements for {obligations.Count} entries in FY {financialYearId}");
 
         return obligations;
     }
 
-    public async Task<List<DefinedBenefitObligation>> AllocateCurrentNonCurrent(int financialYearId)
+    public async Task<List<DefinedBenefitObligation>> AllocateCurrentNonCurrent(int financialYearId, string actor = "system")
     {
         var obligations = await _db.DefinedBenefitObligations
             .Where(d => d.FinancialYearId == financialYearId)
@@ -55,7 +55,7 @@ public class DefinedBenefitService
         }
 
         await _db.SaveChangesAsync();
-        await _audit.LogAsync("DefinedBenefitObligation", 0, "CurrentNonCurrentAllocated", "system", $"Allocated current/non-current for {obligations.Count} DBO entries");
+        await _audit.LogAsync("DefinedBenefitObligation", 0, "CurrentNonCurrentAllocated", actor, $"Allocated current/non-current for {obligations.Count} DBO entries");
 
         return obligations;
     }
@@ -74,7 +74,7 @@ public class DefinedBenefitService
         dbo.NonCurrentPortion = Math.Round(dbo.ClosingBalance - dbo.CurrentPortion, 2);
     }
 
-    public async Task<List<LongServiceAward>> CalculateLongServiceAwards(int financialYearId)
+    public async Task<List<LongServiceAward>> CalculateLongServiceAwards(int financialYearId, string actor = "system")
     {
         var awards = await _db.LongServiceAwards
             .Where(a => a.FinancialYearId == financialYearId)
@@ -92,7 +92,7 @@ public class DefinedBenefitService
         }
 
         await _db.SaveChangesAsync();
-        await _audit.LogAsync("LongServiceAward", 0, "LsaPaymentsCalculated", "system", $"Calculated LSA payments for {awards.Count} entries");
+        await _audit.LogAsync("LongServiceAward", 0, "LsaPaymentsCalculated", actor, $"Calculated LSA payments for {awards.Count} entries");
 
         return awards;
     }

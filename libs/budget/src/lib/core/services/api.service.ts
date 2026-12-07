@@ -5,7 +5,7 @@ import {
   FinancialYear, BudgetVersionSummary, BudgetVersionDetail, BudgetStringList,
   ScoaSegment, ValidationRun, VirementListItem, CfoDashboard, ProjectItem,
   ProjectBudgetLine, ValidationDashboard, BudgetOverview, MtrefSummary, Department,
-  ServiceCategory, Tariff, TariffScenarioSummary, TariffScenario, ScenarioComparison,
+  ServiceCategory, Tariff, TariffScenarioSummary, TariffScenario, ScenarioComparison, ScenarioComparisonSnapshot,
   ConsumerCategory, ProjectedBill, RevenueProjection, RevenueProjectionSummary,
   RebateType, RebateProjection, DraftRevenueBudget, BillingIntegrationStatus,
   ExpenditureCategory, CostItem, ExpenditureScenarioSummary, ExpenditureScenario,
@@ -510,6 +510,7 @@ export class ApiService {
     return this.http.post(`${this.base}/billing/tariff-scenarios/${id}/push-to-draft`, {});
   }
 
+  // monorepo-only: Consumer categories (consumers.page.ts not yet migrated to external billing)
   getConsumerCategories(): Observable<ConsumerCategory[]> {
     return this.http.get<ConsumerCategory[]>(`${this.base}/billing/consumer-categories`);
   }
@@ -526,6 +527,17 @@ export class ApiService {
     let params = new HttpParams();
     if (tariffScenarioId) params = params.set('tariffScenarioId', tariffScenarioId);
     return this.http.get<ProjectedBill>(`${this.base}/billing/consumer-categories/${consumerCategoryId}/projected-bills`, { params });
+  }
+
+  getComparisonSnapshot(id: number): Observable<ScenarioComparisonSnapshot> {
+    return this.http.get<ScenarioComparisonSnapshot>(`${this.base}/billing/tariff-scenarios/${id}/comparison-snapshot`);
+  }
+
+  downloadComparisonSnapshotPdf(id: number): Observable<Blob> {
+    return this.http.get(
+      `${this.base}/billing/tariff-scenarios/${id}/comparison-snapshot/pdf`,
+      { responseType: 'blob' }
+    );
   }
 
   getRevenueProjections(financialYearId?: number, status?: string): Observable<RevenueProjection[]> {
@@ -545,20 +557,8 @@ export class ApiService {
     return this.http.get<RevenueProjectionSummary>(`${this.base}/billing/revenue-projections/summary`, { params });
   }
 
-  submitRevenueProjection(id: number): Observable<any> {
-    return this.http.post(`${this.base}/billing/revenue-projections/${id}/submit`, {});
-  }
-
   approveRevenueProjection(id: number, comment?: string): Observable<any> {
     return this.http.post(`${this.base}/billing/revenue-projections/${id}/approve`, { comment });
-  }
-
-  submitAllRevenueProjections(financialYearId: number): Observable<any> {
-    return this.http.post(`${this.base}/billing/revenue-projections/submit-all?financialYearId=${financialYearId}`, {});
-  }
-
-  approveAllRevenueProjections(financialYearId: number): Observable<any> {
-    return this.http.post(`${this.base}/billing/revenue-projections/approve-all?financialYearId=${financialYearId}`, {});
   }
 
   getRebateTypes(): Observable<RebateType[]> {
@@ -607,6 +607,131 @@ export class ApiService {
     let params = new HttpParams();
     if (financialYearId) params = params.set('financialYearId', financialYearId);
     return this.http.get<BillingIntegrationStatus>(`${this.base}/billing/integration-status`, { params });
+  }
+
+  // ─── Rebate split-workflow endpoints ────────────────────────────────────────
+  returnRebateProjection(id: number, comment?: string): Observable<any> {
+    return this.http.post(`${this.base}/billing/rebate-projections/${id}/return`, { comment });
+  }
+
+  approveAllIndigentRebates(financialYearId: number): Observable<any> {
+    return this.http.post(`${this.base}/billing/rebate-projections/indigent/approve-all?financialYearId=${financialYearId}`, {});
+  }
+
+  approveAllOtherRebates(financialYearId: number): Observable<any> {
+    return this.http.post(`${this.base}/billing/rebate-projections/other/approve-all?financialYearId=${financialYearId}`, {});
+  }
+
+  // ─── Budget string batch approval gate (BILB4) ──────────────────────────────
+  getBudgetStringBatches(budgetVersionId?: number, financialYearId?: number): Observable<any[]> {
+    let params = new HttpParams();
+    if (budgetVersionId) params = params.set('budgetVersionId', budgetVersionId);
+    if (financialYearId) params = params.set('financialYearId', financialYearId);
+    return this.http.get<any[]>(`${this.base}/billing/budget-string-batches`, { params });
+  }
+
+  submitBudgetStringBatch(id: number): Observable<any> {
+    return this.http.post(`${this.base}/billing/budget-string-batches/${id}/submit`, {});
+  }
+
+  approveBudgetStringBatch(id: number, comment?: string): Observable<any> {
+    return this.http.post(`${this.base}/billing/budget-string-batches/${id}/approve`, { comment });
+  }
+
+  rejectBudgetStringBatch(id: number, comment?: string): Observable<any> {
+    return this.http.post(`${this.base}/billing/budget-string-batches/${id}/reject`, { comment });
+  }
+
+  // ─── mSCOA validation report (BILB28/29) ────────────────────────────────────
+  validateMscoaSegments(financialYearId?: number): Observable<any> {
+    let params = new HttpParams();
+    if (financialYearId) params = params.set('financialYearId', financialYearId);
+    return this.http.get<any>(`${this.base}/billing/scoa-validation`, { params });
+  }
+
+  // ─── Property rates projections (BILB2 / GRAP 23) ──────────────────────────
+  getPropertyRatesProjections(financialYearId?: number, status?: string): Observable<any[]> {
+    let params = new HttpParams();
+    if (financialYearId) params = params.set('financialYearId', financialYearId);
+    if (status) params = params.set('status', status);
+    return this.http.get<any[]>(`${this.base}/billing/property-rates-projections`, { params });
+  }
+
+  createPropertyRatesProjection(data: any): Observable<any> {
+    return this.http.post(`${this.base}/billing/property-rates-projections`, data);
+  }
+
+  submitPropertyRatesProjection(id: number): Observable<any> {
+    return this.http.post(`${this.base}/billing/property-rates-projections/${id}/submit`, {});
+  }
+
+  approvePropertyRatesProjection(id: number, comment?: string): Observable<any> {
+    return this.http.post(`${this.base}/billing/property-rates-projections/${id}/approve`, { comment });
+  }
+
+  previewPropertyRatesImport(file: File, financialYearId: number, serviceCategoryId: number): Observable<any> {
+    const form = new FormData();
+    form.append('file', file);
+    form.append('financialYearId', financialYearId.toString());
+    form.append('serviceCategoryId', serviceCategoryId.toString());
+    return this.http.post<any>(`${this.base}/billing/property-rates-projections/import`, form);
+  }
+
+  confirmPropertyRatesImport(body: any): Observable<any> {
+    return this.http.post<any>(`${this.base}/billing/property-rates-projections/import/confirm`, body);
+  }
+
+  // ─── Cost-reflective tariff models (BILB12) ─────────────────────────────────
+  getCostReflectiveTariffs(financialYearId?: number): Observable<any[]> {
+    let params = new HttpParams();
+    if (financialYearId) params = params.set('financialYearId', financialYearId);
+    return this.http.get<any[]>(`${this.base}/billing/cost-reflective-tariffs`, { params });
+  }
+
+  createOrUpdateCostReflectiveTariff(data: any): Observable<any> {
+    return this.http.post(`${this.base}/billing/cost-reflective-tariffs`, data);
+  }
+
+  submitCostReflectiveTariff(id: number): Observable<any> {
+    return this.http.post(`${this.base}/billing/cost-reflective-tariffs/${id}/submit`, {});
+  }
+
+  approveCostReflectiveTariff(id: number, comment?: string): Observable<any> {
+    return this.http.post(`${this.base}/billing/cost-reflective-tariffs/${id}/approve`, { comment });
+  }
+
+  addTariffImplementationPlan(tariffModelId: number, data: any): Observable<any> {
+    return this.http.post(`${this.base}/billing/cost-reflective-tariffs/${tariffModelId}/implementation-plans`, data);
+  }
+
+  // ─── Tariff scenario submit/return/reject ────────────────────────────────────
+  submitTariffScenario(id: number, actedBy?: string): Observable<any> {
+    return this.http.post(`${this.base}/billing/tariff-scenarios/${id}/submit`, { actedBy });
+  }
+
+  returnTariffScenario(id: number, comment?: string): Observable<any> {
+    return this.http.post(`${this.base}/billing/tariff-scenarios/${id}/return`, { comment });
+  }
+
+  rejectTariffScenario(id: number, comment?: string): Observable<any> {
+    return this.http.post(`${this.base}/billing/tariff-scenarios/${id}/reject`, { comment });
+  }
+
+  // ─── Revenue projection submit/return ────────────────────────────────────────
+  submitRevenueProjection(id: number): Observable<any> {
+    return this.http.post(`${this.base}/billing/revenue-projections/${id}/submit`, {});
+  }
+
+  returnRevenueProjection(id: number, comment?: string): Observable<any> {
+    return this.http.post(`${this.base}/billing/revenue-projections/${id}/return`, { comment });
+  }
+
+  submitAllRevenueProjections(financialYearId: number): Observable<any> {
+    return this.http.post(`${this.base}/billing/revenue-projections/submit-all?financialYearId=${financialYearId}`, {});
+  }
+
+  approveAllRevenueProjections(financialYearId: number, actedBy?: string): Observable<any> {
+    return this.http.post(`${this.base}/billing/revenue-projections/approve-all?financialYearId=${financialYearId}`, { actedBy });
   }
 
   getExpenditureCategories(): Observable<ExpenditureCategory[]> {
@@ -1086,6 +1211,14 @@ export class ApiService {
   }
 
   // ── Virement Approval Levels ──────────────────────────────────────────────
+  getRevenueProjectionAuditHistory(id: number): Observable<any[]> {
+    return this.http.get<any[]>(`${this.base}/billing/revenue-projections/${id}/audit-history`);
+  }
+
+  getRebateProjectionAuditHistory(id: number): Observable<any[]> {
+    return this.http.get<any[]>(`${this.base}/billing/rebate-projections/${id}/audit-history`);
+  }
+
   getVirementApprovalHeader(): Observable<any> {
     return this.http.get<any>(`${this.base}/virement-approval-levels/header`);
   }

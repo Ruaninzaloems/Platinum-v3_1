@@ -4,6 +4,10 @@ using PlatinumBudget.Api.Models;
 
 namespace PlatinumBudget.Api.Services;
 
+/// <summary>
+/// Guardrail H.26: NEVER let a service-charge tariff calculation silently fall back to R0.
+/// Returns explicit warnings for every service category with no approved tariff.
+/// </summary>
 public class TariffModellingService
 {
     private readonly BudgetDbContext _db;
@@ -16,8 +20,15 @@ public class TariffModellingService
         _audit = audit;
     }
 
-    public async Task CalculateScenarioLines(TariffScenario scenario)
+    /// <summary>
+    /// Calculates scenario line revenue figures using the approved tariffs for the FY.
+    /// Returns a list of warnings for service categories with no approved tariff found —
+    /// caller must surface these to the user (Guardrail H.26).
+    /// </summary>
+    public async Task<List<string>> CalculateScenarioLines(TariffScenario scenario)
     {
+        var warnings = new List<string>();
+
         var consumerServices = await _db.ConsumerCategoryServices
             .Include(cs => cs.ConsumerCategory)
             .Include(cs => cs.ServiceCategory)
@@ -40,6 +51,12 @@ public class TariffModellingService
                 line.CurrentUnitRate = baseTariff.UnitRate;
                 line.CurrentBasicCharge = baseTariff.BasicCharge;
             }
+            else
+            {
+                // Guardrail H.26: Explicit warning — do NOT silently fall to R0
+                var svcName = svcConsumers.FirstOrDefault()?.ServiceCategory.Name ?? $"ServiceId={line.ServiceCategoryId}";
+                warnings.Add($"No approved tariff found for '{svcName}' in FY {scenario.FinancialYearId}. Revenue calculated as R0 — review tariffs before submitting.");
+            }
 
             var totalConsumers = svcConsumers.Sum(cs => cs.ConsumerCount);
             var avgConsumption = svcConsumers.Any()
@@ -54,9 +71,14 @@ public class TariffModellingService
                 : 0;
             line.IsMaterialShift = Math.Abs(line.VariancePercent) > MaterialShiftThreshold;
         }
+
+        return warnings;
     }
 
-    public async Task<TariffScenario> CreateScenarioWithLines(string name, string? description, int financialYearId, decimal baseIncreasePercent, string? justification, List<int>? serviceCategoryIds)
+    public async Task<(TariffScenario Scenario, List<string> Warnings)> CreateScenarioWithLines(
+        string name, string? description, int financialYearId,
+        decimal baseIncreasePercent, string? justification,
+        List<int>? serviceCategoryIds, string actedBy = "system")
     {
         var scenario = new TariffScenario
         {
@@ -66,7 +88,7 @@ public class TariffModellingService
             BaseIncreasePercentage = baseIncreasePercent,
             Justification = justification,
             Status = BillingApprovalStatus.Draft,
-            CreatedBy = "system"
+            CreatedBy = actedBy
         };
         _db.TariffScenarios.Add(scenario);
         await _db.SaveChangesAsync();
@@ -79,9 +101,16 @@ public class TariffModellingService
             .Where(t => t.FinancialYearId == financialYearId && t.IsApproved)
             .ToListAsync();
 
+        var warnings = new List<string>();
+
         foreach (var svc in services)
         {
             var baseTariff = tariffs.FirstOrDefault(t => t.ServiceCategoryId == svc.Id);
+
+            // Guardrail H.26: warn explicitly, do NOT silently use R0
+            if (baseTariff == null)
+                warnings.Add($"No approved tariff found for '{svc.Name}' in FY {financialYearId}. Line created with R0 base — review before submitting.");
+
             var currentRate = baseTariff?.UnitRate ?? 0;
             var currentBasic = baseTariff?.BasicCharge ?? 0;
             var factor = 1 + (baseIncreasePercent / 100);
@@ -102,11 +131,13 @@ public class TariffModellingService
         }
 
         await _db.SaveChangesAsync();
-        await CalculateScenarioLines(scenario);
+        var calcWarnings = await CalculateScenarioLines(scenario);
+        warnings.AddRange(calcWarnings.Where(w => !warnings.Contains(w)));
         await _db.SaveChangesAsync();
 
-        await _audit.LogAsync("TariffScenario", scenario.Id, "Created", "system", $"Scenario '{name}' with {services.Count} service lines at {baseIncreasePercent}% increase");
+        await _audit.LogAsync("TariffScenario", scenario.Id, "Created", actedBy,
+            $"Scenario '{name}' created with {services.Count} service lines at {baseIncreasePercent}% base increase. Warnings: {warnings.Count}");
 
-        return scenario;
+        return (scenario, warnings);
     }
 }

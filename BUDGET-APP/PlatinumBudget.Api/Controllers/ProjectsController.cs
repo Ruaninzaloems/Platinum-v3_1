@@ -4,16 +4,18 @@ using Npgsql;
 using PlatinumBudget.Api.Data;
 using PlatinumBudget.Api.DTOs;
 using PlatinumBudget.Api.Models;
+using PlatinumBudget.Api.Services;
 
 namespace PlatinumBudget.Api.Controllers;
 
 [ApiController]
 [Route("api/[controller]")]
-public class ProjectsController : ControllerBase
+public class ProjectsController : BudgetControllerBase
 {
     private readonly BudgetDbContext _db;
 
-    public ProjectsController(BudgetDbContext db) => _db = db;
+    public ProjectsController(BudgetDbContext db, IActorProvider actorProvider)
+        : base(actorProvider) => _db = db;
 
     // ──────────────────────────────────────────────────────────
     // GET /api/projects
@@ -713,11 +715,12 @@ public class ProjectsController : ControllerBase
             StartDate = dto.StartDate,
             EndDate = dto.EndDate,
             TotalProjectCost = dto.TotalProjectCost,
-            CreatedBy = "system"
+            CreatedBy = GetCurrentActor()
         };
 
         if (dto.BudgetLines?.Any() == true)
         {
+            var actor = GetCurrentActor();
             foreach (var bl in dto.BudgetLines)
             {
                 project.ProjectBudgetLines.Add(new ProjectBudgetLine
@@ -735,7 +738,7 @@ public class ProjectsController : ControllerBase
                     Month04 = bl.Month04, Month05 = bl.Month05, Month06 = bl.Month06,
                     Month07 = bl.Month07, Month08 = bl.Month08, Month09 = bl.Month09,
                     Month10 = bl.Month10, Month11 = bl.Month11, Month12 = bl.Month12,
-                    CreatedBy = "system"
+                    CreatedBy = actor
                 });
             }
         }
@@ -850,7 +853,7 @@ public class ProjectsController : ControllerBase
             Month04 = dto.Month04, Month05 = dto.Month05, Month06 = dto.Month06,
             Month07 = dto.Month07, Month08 = dto.Month08, Month09 = dto.Month09,
             Month10 = dto.Month10, Month11 = dto.Month11, Month12 = dto.Month12,
-            CreatedBy = "system"
+            CreatedBy = GetCurrentActor()
         };
 
         _db.ProjectBudgetLines.Add(line);
@@ -885,7 +888,7 @@ public class ProjectsController : ControllerBase
         line.Month07 = dto.Month07; line.Month08 = dto.Month08; line.Month09 = dto.Month09;
         line.Month10 = dto.Month10; line.Month11 = dto.Month11; line.Month12 = dto.Month12;
         line.ModifiedOn = DateTime.UtcNow;
-        line.ModifiedBy = "system";
+        line.ModifiedBy = GetCurrentActor();
 
         await _db.SaveChangesAsync();
         return Ok(MapLineToDto(line));
@@ -936,7 +939,7 @@ public class ProjectsController : ControllerBase
                 existing.Month07 = dto.Month07; existing.Month08 = dto.Month08; existing.Month09 = dto.Month09;
                 existing.Month10 = dto.Month10; existing.Month11 = dto.Month11; existing.Month12 = dto.Month12;
                 existing.ModifiedOn = DateTime.UtcNow;
-                existing.ModifiedBy = "system";
+                existing.ModifiedBy = GetCurrentActor();
             }
             else
             {
@@ -956,7 +959,7 @@ public class ProjectsController : ControllerBase
                     Month04 = dto.Month04, Month05 = dto.Month05, Month06 = dto.Month06,
                     Month07 = dto.Month07, Month08 = dto.Month08, Month09 = dto.Month09,
                     Month10 = dto.Month10, Month11 = dto.Month11, Month12 = dto.Month12,
-                    CreatedBy = "system"
+                    CreatedBy = GetCurrentActor()
                 });
             }
         }
@@ -1141,9 +1144,11 @@ public class ProjectsController : ControllerBase
         var scoaLineTotal  = p.ProjectBudgetLines?.Sum(l => l.Year1Amount) ?? 0;
         var scoaLineTotal2 = p.ProjectBudgetLines?.Sum(l => l.Year2Amount) ?? 0;
         var scoaLineTotal3 = p.ProjectBudgetLines?.Sum(l => l.Year3Amount) ?? 0;
-        var bst1 = p.BudgetStrings?.Sum(s => s.Year1Amount) ?? 0;
-        var bst2 = p.BudgetStrings?.Sum(s => s.Year2Amount) ?? 0;
-        var bst3 = p.BudgetStrings?.Sum(s => s.Year3Amount) ?? 0;
+        // BILB4: Only count/sum promoted BillingBudget strings to avoid staging double-counts
+        var activeStrings = p.BudgetStrings?.Where(s => s.SourceModule != SourceModule.BillingBudget || s.IsPromoted);
+        var bst1 = activeStrings?.Sum(s => s.Year1Amount) ?? 0;
+        var bst2 = activeStrings?.Sum(s => s.Year2Amount) ?? 0;
+        var bst3 = activeStrings?.Sum(s => s.Year3Amount) ?? 0;
 
         return new ProjectDto(
             p.Id, p.ProjectCode, p.ProjectName, p.Description, p.IdpLink,

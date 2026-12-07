@@ -36,6 +36,11 @@ public class BudgetStringService
         if (functionId.HasValue) query = query.Where(s => s.ScoaFunctionId == functionId.Value);
         if (projectId.HasValue) query = query.Where(s => s.ProjectId == projectId.Value);
 
+        // BILB4: Exclude staged (non-promoted) BillingBudget strings from the generic list.
+        // Staged strings are only visible through the dedicated /api/billing/budget-strings endpoint
+        // (with includeDraft=true) during batch review. All other callers see only promoted strings.
+        query = query.Where(s => s.SourceModule != SourceModule.BillingBudget || s.IsPromoted);
+
         return await query.OrderBy(s => s.ScoaItem.Code).ThenBy(s => s.ScoaFund.Code).Select(s => new BudgetStringListDto(
             s.Id, s.BudgetVersionId, s.ProjectId, s.Project != null ? s.Project.ProjectCode : null, s.Project != null ? s.Project.ProjectName : null,
             s.SourceModule.ToString(),
@@ -60,6 +65,10 @@ public class BudgetStringService
             .Include(s => s.ScoaMsc).Include(s => s.Project)
             .FirstOrDefaultAsync(s => s.Id == id);
         if (s == null) return null;
+
+        // BILB4: Staged BillingBudget strings are not visible via the generic detail endpoint.
+        // Use /api/billing/budget-strings?includeDraft=true for batch review.
+        if (s.SourceModule == SourceModule.BillingBudget && !s.IsPromoted) return null;
 
         return new BudgetStringDetailDto(
             s.Id, s.BudgetVersionId, s.ProjectId, s.Project?.ProjectCode, s.SourceModule.ToString(),
@@ -117,6 +126,11 @@ public class BudgetStringService
         var bs = await _db.BudgetStrings.FindAsync(id);
         if (bs == null) return null;
 
+        // BILB4: BillingBudget strings must only be modified via the batch workflow.
+        // Generic PUT is blocked to prevent bypassing the approval gate.
+        if (bs.SourceModule == SourceModule.BillingBudget)
+            throw new InvalidOperationException("BillingBudget strings cannot be updated directly. Use the billing budget string workflow (generate → submit batch → approve batch).");
+
         if (dto.Year1Amount.HasValue) bs.Year1Amount = dto.Year1Amount.Value;
         if (dto.Year2Amount.HasValue) bs.Year2Amount = dto.Year2Amount.Value;
         if (dto.Year3Amount.HasValue) bs.Year3Amount = dto.Year3Amount.Value;
@@ -139,6 +153,12 @@ public class BudgetStringService
     {
         var bs = await _db.BudgetStrings.FindAsync(id);
         if (bs == null) return false;
+
+        // BILB4: BillingBudget strings must only be removed via the batch workflow.
+        // Generic DELETE is blocked to prevent bypassing the approval gate.
+        if (bs.SourceModule == SourceModule.BillingBudget)
+            throw new InvalidOperationException("BillingBudget strings cannot be deleted directly. Use the billing budget string workflow.");
+
         _db.BudgetStrings.Remove(bs);
         await _db.SaveChangesAsync();
         return true;
@@ -148,7 +168,9 @@ public class BudgetStringService
     {
         var data = await _db.BudgetStrings
             .Include(s => s.ScoaItem).Include(s => s.ScoaFund).Include(s => s.ScoaFunction)
-            .Where(s => s.BudgetVersionId == versionId)
+            .Where(s => s.BudgetVersionId == versionId
+                // BILB4: Only count promoted BillingBudget strings in the summary to avoid double-counting
+                && (s.SourceModule != SourceModule.BillingBudget || s.IsPromoted))
             .ToListAsync();
 
         var grouped = groupBy.ToLower() switch

@@ -15,7 +15,7 @@ public class CreditorLiabilityService
         _audit = audit;
     }
 
-    public async Task<List<CreditorLiability>> GenerateLiabilities(int financialYearId)
+    public async Task<List<CreditorLiability>> GenerateLiabilities(int financialYearId, string actor = "system")
     {
         var existing = await _db.CreditorLiabilities
             .Where(l => l.FinancialYearId == financialYearId)
@@ -79,7 +79,8 @@ public class CreditorLiabilityService
                     ScoaFundId = group.First().ScoaFundId,
                     ScoaFunctionId = group.First().ScoaFunctionId,
                     ScoaRegionId = group.First().ScoaRegionId,
-                    Status = CreditorApprovalStatus.Draft
+                    Status = CreditorApprovalStatus.Draft,
+                    CreatedBy = actor
                 };
 
                 liabilities.Add(liability);
@@ -88,7 +89,7 @@ public class CreditorLiabilityService
         }
 
         await _db.SaveChangesAsync();
-        await _audit.LogAsync("CreditorLiability", 0, "Generated", "system", $"Generated {liabilities.Count} creditor liabilities for FY {financialYearId}");
+        await _audit.LogAsync("CreditorLiability", 0, "Generated", actor, $"Generated {liabilities.Count} creditor liabilities for FY {financialYearId}");
 
         return liabilities;
     }

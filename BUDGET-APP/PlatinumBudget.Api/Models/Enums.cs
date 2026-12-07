@@ -105,7 +105,10 @@ public enum BillingApprovalType
     RevenueProjection = 1,
     RebateProjection = 2,
     ScenarioReport = 3,
-    BudgetStringSubmission = 4
+    BudgetStringSubmission = 4,
+    BudgetStringBatchApproval = 5,
+    PropertyRatesProjection = 6,
+    CostReflectiveTariff = 7
 }
 
 public enum ValidationStatus
@@ -125,10 +128,11 @@ public enum ApprovalEntityType
 
 public enum ApprovalDecision
 {
-    Submitted = 1,
-    Approved = 2,
-    Rejected = 3,
-    Returned = 4
+    Submitted  = 1,
+    Approved   = 2,
+    Rejected   = 3,
+    Returned   = 4,
+    Escalated  = 5
 }
 
 public enum VirementStatus

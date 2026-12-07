@@ -38,7 +38,7 @@ public class ExpenditureProjectionService
         _audit = audit;
     }
 
-    public async Task<List<ExpenditureProjection>> CalculateProjections(int financialYearId, int? expenditureScenarioId, decimal growthY2, decimal growthY3)
+    public async Task<List<ExpenditureProjection>> CalculateProjections(int financialYearId, int? expenditureScenarioId, decimal growthY2, decimal growthY3, string actor = "system")
     {
         var existing = await _db.ExpenditureProjections
             .Where(p => p.FinancialYearId == financialYearId)
@@ -121,7 +121,8 @@ public class ExpenditureProjectionService
                     ScoaFundId = scoaFunds.FirstOrDefault(f => f.Code == "CF")?.Id,
                     ScoaFunctionId = scoaFunctions.FirstOrDefault(f => f.Code == scoaFuncCode)?.Id,
                     ScoaRegionId = scoaRegions.FirstOrDefault(r => r.Code == "MUN")?.Id,
-                    ScoaCostingId = scoaCostings.FirstOrDefault(c => c.Code == "SERV")?.Id
+                    ScoaCostingId = scoaCostings.FirstOrDefault(c => c.Code == "SERV")?.Id,
+                    CreatedBy = actor
                 };
 
                 projections.Add(projection);
@@ -130,7 +131,7 @@ public class ExpenditureProjectionService
         }
 
         await _db.SaveChangesAsync();
-        await _audit.LogAsync("ExpenditureProjection", 0, "Calculated", "system", $"Generated {projections.Count} expenditure projections for FY {financialYearId}");
+        await _audit.LogAsync("ExpenditureProjection", 0, "Calculated", actor, $"Generated {projections.Count} expenditure projections for FY {financialYearId}");
 
         return projections;
     }

@@ -320,7 +320,7 @@ public class SystemConstantsController : ControllerBase
     }
 
     [HttpGet("scoa-project-structure-consolidated")]
-    public async Task<IActionResult> GetScoaProjectStructureConsolidated([FromQuery] bool? enabledOnly, [FromQuery] string? finYearText, [FromQuery] int? levelID, [FromQuery] int? parentId, [FromQuery] bool? rootOnly, [FromQuery] string? postingLevel)
+    public async Task<IActionResult> GetScoaProjectStructureConsolidated([FromQuery] bool? enabledOnly, [FromQuery] string? finYearText, [FromQuery] int? levelID, [FromQuery] int? parentId, [FromQuery] bool? rootOnly, [FromQuery] string? postingLevel, [FromQuery] string? search, [FromQuery] int? take)
     {
         var query = _db.ConstScoaProjectStructureConsolidated.AsQueryable();
         if (enabledOnly == true) query = query.Where(x => x.Enabled == true);
@@ -329,7 +329,14 @@ public class SystemConstantsController : ControllerBase
         if (parentId.HasValue) query = query.Where(x => x.ScoaParentID == parentId);
         if (rootOnly == true) query = query.Where(x => x.ScoaParentID == null || x.ScoaParentID == 0);
         if (!string.IsNullOrEmpty(postingLevel)) query = query.Where(x => x.PostingLevel == postingLevel);
-        return Ok(await query.OrderBy(x => x.LevelID).ThenBy(x => x.ScoaID).ToListAsync());
+        if (!string.IsNullOrEmpty(search))
+            query = query.Where(x => (x.ScoaCode != null && x.ScoaCode.Contains(search)) ||
+                                     (x.ScoaShortDesc != null && x.ScoaShortDesc.Contains(search)) ||
+                                     (x.ScoaDesc != null && x.ScoaDesc.Contains(search)) ||
+                                     (x.NTScoaID != null && x.NTScoaID.Contains(search)));
+        var ordered = query.OrderBy(x => x.LevelID).ThenBy(x => x.ScoaID);
+        var result = take.HasValue ? await ordered.Take(take.Value).ToListAsync() : await ordered.ToListAsync();
+        return Ok(result);
     }
 
     [HttpGet("scoa-project-structure-consolidated/{id}")]
@@ -367,7 +374,7 @@ public class SystemConstantsController : ControllerBase
     }
 
     [HttpGet("scoa-structure-consolidated")]
-    public async Task<IActionResult> GetScoaStructureConsolidated([FromQuery] bool? enabledOnly, [FromQuery] string? finYearText, [FromQuery] string? scoaFile, [FromQuery] int? levelID, [FromQuery] int? parentId, [FromQuery] bool? rootOnly, [FromQuery] string? postingLevel, [FromQuery] string? search, [FromQuery] int? take)
+    public async Task<IActionResult> GetScoaStructureConsolidated([FromQuery] bool? enabledOnly, [FromQuery] string? finYearText, [FromQuery] string? scoaFile, [FromQuery] int? levelID, [FromQuery] int? parentId, [FromQuery] bool? rootOnly, [FromQuery] string? postingLevel, [FromQuery] string? search, [FromQuery] string? scoaCodePrefix, [FromQuery] int? take)
     {
         var query = _db.ConstScoaStructureConsolidated.AsQueryable();
         if (enabledOnly == true) query = query.Where(x => x.Enabled == true);
@@ -377,6 +384,7 @@ public class SystemConstantsController : ControllerBase
         if (parentId.HasValue) query = query.Where(x => x.ScoaParentID == parentId);
         if (rootOnly == true) query = query.Where(x => x.ScoaParentID == null || x.ScoaParentID == 0);
         if (!string.IsNullOrEmpty(postingLevel)) query = query.Where(x => x.PostingLevel == postingLevel);
+        if (!string.IsNullOrEmpty(scoaCodePrefix)) query = query.Where(x => x.ScoaCode != null && x.ScoaCode.StartsWith(scoaCodePrefix));
         if (!string.IsNullOrEmpty(search))
             query = query.Where(x => (x.ScoaCode != null && x.ScoaCode.Contains(search)) ||
                                      (x.ScoaShortDesc != null && x.ScoaShortDesc.Contains(search)) ||
@@ -421,6 +429,77 @@ public class SystemConstantsController : ControllerBase
     {
         var item = await _db.ConstScoaCostingStructureConsolidated.FindAsync(id);
         return item == null ? NotFound() : Ok(item);
+    }
+
+    [HttpGet("budget-used-scoa-segments")]
+    public async Task<IActionResult> GetBudgetUsedScoaSegments([FromQuery] string finYearText)
+    {
+        if (string.IsNullOrWhiteSpace(finYearText))
+            return BadRequest("finYearText is required.");
+
+        var budgetLines = _db.Plan_ProjectItem
+            .Where(x => x.FinYear == finYearText && x.ZeroBudgetItem != true);
+
+        var itemIds = await budgetLines.Select(x => x.SCOAItemID).Distinct().ToListAsync();
+        var fundIds = await budgetLines.Where(x => x.SCOAFundId.HasValue)
+            .Select(x => x.SCOAFundId!.Value).Distinct().ToListAsync();
+        var functionIds = await budgetLines.Where(x => x.SCOAFunctionId.HasValue)
+            .Select(x => x.SCOAFunctionId!.Value).Distinct().ToListAsync();
+        var regionIds = await budgetLines.Where(x => x.SCOARegionId.HasValue)
+            .Select(x => x.SCOARegionId!.Value).Distinct().ToListAsync();
+        var costingIds = await budgetLines.Where(x => x.SCOACostingID.HasValue)
+            .Select(x => x.SCOACostingID!.Value).Distinct().ToListAsync();
+        var divisionIds = await budgetLines.Where(x => x.DivisionId.HasValue)
+            .Select(x => x.DivisionId!.Value).Distinct().ToListAsync();
+        var projectIds = await budgetLines.Select(x => x.ProjectID).Distinct().ToListAsync();
+        var scoaProjectIds = await _db.Plan_Project
+            .Where(x => projectIds.Contains(x.Project_ID) && x.FinYear == finYearText)
+            .Select(x => x.ScoaProjectID).Distinct().ToListAsync();
+
+        var items = await _db.ConstScoaStructureConsolidated
+            .Where(x => itemIds.Contains(x.ScoaID)
+                && x.FinYearText == finYearText && x.Enabled == true && x.PostingLevel == "Yes"
+                && x.ScoaCode != null && x.ScoaCode.StartsWith("IR003008"))
+            .OrderBy(x => x.ScoaCode)
+            .Select(x => new { id = x.ScoaID, code = x.ScoaCode, description = x.ScoaShortDesc ?? x.ScoaDesc })
+            .ToListAsync();
+        var funds = await _db.ConstScoaFundsStructureConsolidated
+            .Where(x => fundIds.Contains(x.ScoaID)
+                && x.FinYearText == finYearText && x.Enabled == true && x.PostingLevel == "Yes")
+            .OrderBy(x => x.ScoaCode)
+            .Select(x => new { id = x.ScoaID, code = x.ScoaCode, description = x.ScoaShortDesc ?? x.ScoaDesc })
+            .ToListAsync();
+        var functions = await _db.ConstScoaFunctionStructureConsolidated
+            .Where(x => functionIds.Contains(x.ScoaID)
+                && x.FinYearText == finYearText && x.Enabled == true && x.PostingLevel == "Yes")
+            .OrderBy(x => x.ScoaCode)
+            .Select(x => new { id = x.ScoaID, code = x.ScoaCode, description = x.ScoaShortDesc ?? x.ScoaDesc })
+            .ToListAsync();
+        var regions = await _db.ConstScoaRegionalStructureConsolidated
+            .Where(x => regionIds.Contains(x.ScoaID)
+                && x.FinYearText == finYearText && x.Enabled == true && x.PostingLevel == "Yes")
+            .OrderBy(x => x.ScoaCode)
+            .Select(x => new { id = x.ScoaID, code = x.ScoaCode, description = x.ScoaShortDesc ?? x.ScoaDesc })
+            .ToListAsync();
+        var costings = await _db.ConstScoaCostingStructureConsolidated
+            .Where(x => costingIds.Contains(x.ScoaID)
+                && x.FinYearText == finYearText && x.Enabled == true && x.PostingLevel == "Yes")
+            .OrderBy(x => x.ScoaCode)
+            .Select(x => new { id = x.ScoaID, code = x.ScoaCode, description = x.ScoaShortDesc ?? x.ScoaDesc })
+            .ToListAsync();
+        var projects = await _db.ConstScoaProjectStructureConsolidated
+            .Where(x => scoaProjectIds.Contains(x.ScoaID)
+                && x.FinYearText == finYearText && x.Enabled == true && x.PostingLevel == "Yes")
+            .OrderBy(x => x.ScoaCode)
+            .Select(x => new { id = x.ScoaID, code = x.ScoaCode, description = x.ScoaShortDesc ?? x.ScoaDesc })
+            .ToListAsync();
+        var mscs = await _db.Const_Division
+            .Where(x => divisionIds.Contains(x.Division_ID) && x.Enabled)
+            .OrderBy(x => x.DivisionCode)
+            .Select(x => new { id = x.Division_ID, code = x.DivisionCode, description = x.DivisionDesc })
+            .ToListAsync();
+
+        return Ok(new { items, funds, functions, regions, costings, projects, mscs });
     }
 
     [HttpGet("project-types")]

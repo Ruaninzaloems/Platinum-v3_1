@@ -435,6 +435,35 @@ export interface TariffScenarioLine {
   isMaterialShift: boolean;
 }
 
+export interface ScenarioComparisonSnapshotLine {
+  id: number;
+  serviceCategoryId: number;
+  serviceCategoryName: string;
+  currentUnitRate: number;
+  currentBasicCharge: number;
+  projectedUnitRate: number;
+  projectedBasicCharge: number;
+  currentRevenue: number;
+  projectedRevenue: number;
+  varianceAmount: number;
+  variancePercent: number;
+  isMaterialShift: boolean;
+}
+
+export interface ScenarioComparisonSnapshot {
+  id: number;
+  tariffScenarioId: number;
+  snapshotOn: string;
+  snapshotBy: string;
+  baseIncreasePercentage: number;
+  totalCurrentRevenue: number;
+  totalProjectedRevenue: number;
+  totalVariance: number;
+  totalVariancePercent: number;
+  materialShiftCount: number;
+  lines: ScenarioComparisonSnapshotLine[];
+}
+
 export interface ScenarioComparison {
   scenarios: ScenarioComparisonEntry[];
   serviceComparisons: ServiceComparisonRow[];
@@ -463,51 +492,6 @@ export interface ScenarioRevenueEntry {
   projectedRevenue: number;
   variance: number;
   variancePercent: number;
-}
-
-export interface ConsumerCategory {
-  id: number;
-  name: string;
-  type: string;
-  consumerCount: number;
-  avgMonthlyConsumption: number;
-  propertyValueMin: number | null;
-  propertyValueMax: number | null;
-  geographicArea: string | null;
-  isActive: boolean;
-  isFlagged: boolean;
-  services: ConsumerService[];
-}
-
-export interface ConsumerService {
-  id: number;
-  serviceCategoryId: number;
-  serviceCategoryName: string;
-  avgConsumption: number;
-  consumerCount: number;
-}
-
-export interface ProjectedBill {
-  consumerCategoryId: number;
-  consumerCategoryName: string;
-  consumerType: string;
-  billLines: ProjectedBillLine[];
-  totalCurrentBill: number;
-  totalProjectedBill: number;
-  totalRebate: number;
-  netBill: number;
-}
-
-export interface ProjectedBillLine {
-  serviceCategoryId: number;
-  serviceCategoryName: string;
-  currentRate: number;
-  projectedRate: number;
-  consumption: number;
-  currentAmount: number;
-  projectedAmount: number;
-  rebateAmount: number;
-  netAmount: number;
 }
 
 export interface RevenueProjection {
@@ -1322,6 +1306,14 @@ export interface DboBenefitBreakdown {
   nonCurrentPortion: number;
 }
 
+export interface AuditTrailEntry {
+  id: number;
+  action: string;
+  userName: string;
+  timestamp: string;
+  details: string | null;
+}
+
 export interface HrPayrollBudgetApproval {
   id: number;
   entityType: string;
@@ -1330,4 +1322,42 @@ export interface HrPayrollBudgetApproval {
   comments: string | null;
   approvedBy: string;
   approvedAt: string;
+}
+
+// monorepo-only: used by consumers.page.ts (not yet migrated to external billing)
+export interface ConsumerCategory {
+  id: number;
+  name: string;
+  type: string;
+  consumerCount: number;
+  avgMonthlyConsumption: number;
+  propertyValueMin: number | null;
+  propertyValueMax: number | null;
+  geographicArea: string | null;
+  isActive: boolean;
+  isFlagged: boolean;
+  consumerServices?: any[];
+}
+
+export interface ProjectedBill {
+  consumerCategoryId: number;
+  consumerCategoryName: string;
+  consumerType: string;
+  billLines: ProjectedBillLine[];
+  totalCurrentBill: number;
+  totalProjectedBill: number;
+  totalRebate: number;
+  netBill: number;
+}
+
+export interface ProjectedBillLine {
+  serviceCategoryId: number;
+  serviceCategoryName: string;
+  currentRate: number;
+  projectedRate: number;
+  consumption: number;
+  currentAmount: number;
+  projectedAmount: number;
+  rebateAmount: number;
+  netAmount: number;
 }

@@ -91,7 +91,7 @@ public class StatutoryDeductionService
         );
     }
 
-    public async Task<AllDeductionsResultDto> CalculateAllDeductions(int financialYearId, decimal totalRemuneration)
+    public async Task<AllDeductionsResultDto> CalculateAllDeductions(int financialYearId, decimal totalRemuneration, string actor = "system")
     {
         decimal annualRemuneration = totalRemuneration;
         decimal monthlyRemuneration = totalRemuneration / 12;
@@ -126,7 +126,7 @@ public class StatutoryDeductionService
         decimal totalEmployeeDeductions = paye.CalculatedPaye + (uif.EmployeeContribution * 12) + otherEmployeeDeductions;
         decimal totalEmployerContributions = (uif.EmployerContribution * 12) + sdl.SdlAmount + otherEmployerContributions;
 
-        await _audit.LogAsync("StatutoryDeduction", 0, "AllDeductionsCalculated", "system", $"Calculated all deductions for remuneration {totalRemuneration}");
+        await _audit.LogAsync("StatutoryDeduction", 0, "AllDeductionsCalculated", actor, $"Calculated all deductions for remuneration {totalRemuneration}");
 
         return new AllDeductionsResultDto(
             paye,
@@ -138,7 +138,7 @@ public class StatutoryDeductionService
         );
     }
 
-    public async Task<List<PayrollLiability>> CalculatePayrollLiabilities(int financialYearId)
+    public async Task<List<PayrollLiability>> CalculatePayrollLiabilities(int financialYearId, string actor = "system")
     {
         var existing = await _db.PayrollLiabilities
             .Where(l => l.FinancialYearId == financialYearId)
@@ -187,7 +187,8 @@ public class StatutoryDeductionService
                     ScoaItemCode = deptPosts.FirstOrDefault()?.ScoaItemCode,
                     ScoaFundCode = deptPosts.FirstOrDefault()?.ScoaFundCode,
                     ScoaFunctionCode = deptPosts.FirstOrDefault()?.ScoaFunctionCode,
-                    ScoaRegionCode = deptPosts.FirstOrDefault()?.ScoaRegionCode
+                    ScoaRegionCode = deptPosts.FirstOrDefault()?.ScoaRegionCode,
+                    CreatedBy = actor
                 };
 
                 liabilities.Add(liability);
@@ -196,7 +197,7 @@ public class StatutoryDeductionService
         }
 
         await _db.SaveChangesAsync();
-        await _audit.LogAsync("PayrollLiability", 0, "LiabilitiesCalculated", "system", $"Generated {liabilities.Count} payroll liabilities for FY {financialYearId}");
+        await _audit.LogAsync("PayrollLiability", 0, "LiabilitiesCalculated", actor, $"Generated {liabilities.Count} payroll liabilities for FY {financialYearId}");
 
         return liabilities;
     }

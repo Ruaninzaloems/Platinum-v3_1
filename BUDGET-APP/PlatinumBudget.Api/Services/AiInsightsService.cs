@@ -32,7 +32,10 @@ public class AiInsightsService
             ?? allVersions.FirstOrDefault(v => v.Status == BudgetVersionStatus.Locked)
             ?? allVersions.FirstOrDefault(v => v.Status == BudgetVersionStatus.Approved)
             ?? allVersions.OrderByDescending(v => v.BudgetStrings.Count).FirstOrDefault();
-        var allStrings = activeVersion?.BudgetStrings.ToList() ?? new List<BudgetString>();
+        // BILB4: Only include promoted BillingBudget strings in AI analytics to avoid draft inflation
+        var allStrings = activeVersion?.BudgetStrings
+            .Where(s => s.SourceModule != SourceModule.BillingBudget || s.IsPromoted).ToList()
+            ?? new List<BudgetString>();
 
         var revenueItemCodes = new[] { "1100", "1200", "1300", "1400", "1500", "1600", "1700", "1800", "1900", "2000" };
         var capitalItemCodes = new[] { "7000", "8000" };

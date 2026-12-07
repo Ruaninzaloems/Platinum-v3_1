@@ -38,13 +38,29 @@ public class BudgetStringsController : ControllerBase
     [HttpPut("{id}")]
     public async Task<IActionResult> Update(int id, [FromBody] UpdateBudgetStringDto dto)
     {
-        var result = await _service.UpdateAsync(id, dto, "system");
-        return result == null ? NotFound() : Ok(result);
+        try
+        {
+            var result = await _service.UpdateAsync(id, dto, "system");
+            return result == null ? NotFound() : Ok(result);
+        }
+        catch (InvalidOperationException ex)
+        {
+            return BadRequest(new { error = ex.Message });
+        }
     }
 
     [HttpDelete("{id}")]
     public async Task<IActionResult> Delete(int id)
-        => await _service.DeleteAsync(id) ? NoContent() : NotFound();
+    {
+        try
+        {
+            return await _service.DeleteAsync(id) ? NoContent() : NotFound();
+        }
+        catch (InvalidOperationException ex)
+        {
+            return BadRequest(new { error = ex.Message });
+        }
+    }
 
     [HttpPost("validate")]
     public async Task<IActionResult> Validate([FromQuery] int versionId)

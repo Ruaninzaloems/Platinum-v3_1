@@ -16,7 +16,7 @@ public class HrPayrollBudgetStringService
         _audit = audit;
     }
 
-    public async Task<GenerateBudgetStringsResultDto> GenerateBudgetStrings(int budgetVersionId, int financialYearId)
+    public async Task<GenerateBudgetStringsResultDto> GenerateBudgetStrings(int budgetVersionId, int financialYearId, string actor = "system")
     {
         var version = await _db.BudgetVersions.FindAsync(budgetVersionId);
         if (version == null) throw new ArgumentException("Budget version not found");
@@ -79,7 +79,7 @@ public class HrPayrollBudgetStringService
                 existing.Month04 = line.Month04; existing.Month05 = line.Month05; existing.Month06 = line.Month06;
                 existing.Month07 = line.Month07; existing.Month08 = line.Month08; existing.Month09 = line.Month09;
                 existing.Month10 = line.Month10; existing.Month11 = line.Month11; existing.Month12 = line.Month12;
-                existing.ModifiedBy = "HrPayrollBudget";
+                existing.ModifiedBy = actor;
                 existing.ModifiedOn = DateTime.UtcNow;
                 updated++;
             }
@@ -105,7 +105,7 @@ public class HrPayrollBudgetStringService
                     Month10 = line.Month10, Month11 = line.Month11, Month12 = line.Month12,
                     Description = $"HR Payroll Budget - {line.CostCategory} - {line.Department ?? "All"}",
                     OriginRefId = $"HRPB-{financialYearId}-{line.Id}",
-                    CreatedBy = "HrPayrollBudget"
+                    CreatedBy = actor
                 };
                 _db.BudgetStrings.Add(bs);
                 generated++;
@@ -113,12 +113,12 @@ public class HrPayrollBudgetStringService
         }
 
         await _db.SaveChangesAsync();
-        await _audit.LogAsync("BudgetString", budgetVersionId, "HrPayrollBudgetGenerated", "system", $"Generated {generated} new, updated {updated} HR payroll budget strings");
+        await _audit.LogAsync("BudgetString", budgetVersionId, "HrPayrollBudgetGenerated", actor, $"Generated {generated} new, updated {updated} HR payroll budget strings");
 
         return new GenerateBudgetStringsResultDto(generated, updated, warnings);
     }
 
-    public async Task<MscoaValidationResultDto> ValidateMscoaStrings(int financialYearId)
+    public async Task<MscoaValidationResultDto> ValidateMscoaStrings(int financialYearId, string actor = "system")
     {
         var budgetLines = await _db.PayrollBudgetLines
             .Where(l => l.FinancialYearId == financialYearId)
@@ -170,7 +170,7 @@ public class HrPayrollBudgetStringService
         int warning = validationItems.Count(i => i.ValidationStatus == "Warning");
         int error = validationItems.Count(i => i.ValidationStatus == "Error");
 
-        await _audit.LogAsync("MscoaValidation", 0, "Validated", "system", $"Validated {validationItems.Count} strings: {valid} valid, {warning} warnings, {error} errors");
+        await _audit.LogAsync("MscoaValidation", 0, "Validated", actor, $"Validated {validationItems.Count} strings: {valid} valid, {warning} warnings, {error} errors");
 
         return new MscoaValidationResultDto(validationItems.Count, valid, warning, error, validationItems);
     }
