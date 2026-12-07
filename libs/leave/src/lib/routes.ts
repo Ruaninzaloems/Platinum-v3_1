@@ -1,6 +1,9 @@
+import { DateAdapter, MAT_DATE_LOCALE, provideNativeDateAdapter } from '@angular/material/core';
+import { MatDialog } from '@angular/material/dialog';
 import { Routes } from '@angular/router';
 
 import { Permission, permissionGuard, homeRedirect } from './core/auth/permissions';
+import { DayFirstDateAdapter } from './core/dates';
 
 /** Reports: path (= the API's report key) and title. */
 const LEAVE_REPORT_ROUTES: [string, string][] = [
@@ -16,7 +19,7 @@ const LEAVE_REPORT_ROUTES: [string, string][] = [
  * Mirrors the standalone's app.routes.ts children (without the login route, auth/guest guards,
  * and Shell wrapper — the monorepo shell provides those).
  */
-export const LEAVE_ROUTES: Routes = [
+const LEAVE_PAGES: Routes = [
   { path: '', pathMatch: 'full', canActivate: [homeRedirect()], children: [] },
   {
     path: 'dashboard',
@@ -541,5 +544,23 @@ export const LEAVE_ROUTES: Routes = [
     title: 'System Status | Platinum Leave',
     loadComponent: () =>
       import('./features/system-status/system-status').then((m) => m.SystemStatusPage),
+  },
+];
+
+/**
+ * MONOREPO-ONLY: the date providers the standalone registers in its app.config.ts. Without them every
+ * screen with a date field fails to render. MatDialog is provided here too, so that dialogs (which
+ * otherwise use the root injector) see the same date adapter. Scoped to Leave, not the whole shell.
+ */
+export const LEAVE_ROUTES: Routes = [
+  {
+    path: '',
+    providers: [
+      provideNativeDateAdapter(),
+      { provide: DateAdapter, useClass: DayFirstDateAdapter },
+      { provide: MAT_DATE_LOCALE, useValue: 'en-GB' },
+      MatDialog,
+    ],
+    children: LEAVE_PAGES,
   },
 ];

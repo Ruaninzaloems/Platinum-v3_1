@@ -487,7 +487,7 @@ const MODULES: ModuleDef[] = [
             <mat-icon>{{activeMod().icon}}</mat-icon>
           </div>
           <div>
-            <h1 style="font-size:20px;font-weight:700;color:#1e293b;margin:0">{{activeMod().label}} — API Configuration</h1>
+            <h1 style="margin:0">{{activeMod().label}} — API Configuration</h1>
             <p style="color:#64748b;margin:0;font-size:13px">Configure the backend API endpoints for the {{activeMod().label}} module.</p>
           </div>
         </div>

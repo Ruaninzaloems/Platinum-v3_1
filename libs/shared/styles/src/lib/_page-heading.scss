@@ -1,0 +1,25 @@
+// The one page-heading style for every module, matching the Assets module. Do not give a module its
+// own heading size or font: change it here. !important is deliberate, so that a module stylesheet or an
+// inline style cannot drift from it.
+//
+// Headings that belong to a document preview, an e-mail preview or rich text keep their own styling.
+$not-content: '.cover-title, .nt-cover-name, .ql-editor *, .policy-html *, .preview-body-html *, '
+  + '.corr-email-body *, .rtx-area *, .rem-email-rtx-area *, .ad-editor *, .message-content *';
+
+.content-area :is(h1, h2.page-title):not(#{$not-content}) {
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif !important;
+  font-size: 24px !important;
+  font-weight: 700 !important;
+  line-height: normal !important;
+  letter-spacing: normal !important;
+}
+
+// A heading on a dark banner keeps its own (white) colour.
+.content-area :is(h1, h2.page-title):not(#{$not-content}, .detail-hero-title) {
+  color: #1e293b !important;
+}
+
+// The shell supplies a heading for SCM pages that have none of their own. When the page does have
+// one, the shell's is hidden.
+.content-area > .shell-page-title { margin: 0 0 16px; }
+.content-area:has(> router-outlet ~ * h1) > .shell-page-title { display: none; }

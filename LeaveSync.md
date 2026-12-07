@@ -113,3 +113,39 @@ standalone repo into `Platinum-v3_1`. Modelled on `OvertimeSync.md`.
 - POS-API needs 'leave' as a grantable module code
 
 **Last-synced standalone commit:** `a28a412fb3c08db2081a5409a7fb8dd472b5398e`
+
+### 2026-12-07 -- Incremental sync (Pass 2)
+
+**Source:** `origin/v3` @ `a28a412` (unchanged since Pass 1)
+**Mode:** Incremental sync -- no-op (source commit identical to last-synced)
+
+**Result:** No files changed. The monorepo is already in sync with `origin/v3`.
+
+**Verification (re-run to confirm current state):**
+- `dotnet build -c Release LEAVE-API/Platinum.Leave.Api` -- 0 errors, 0 warnings
+- `tsc --noEmit -p apps/shell/tsconfig.app.json` -- 0 errors
+- Upstream unit tests: 829 passed, 0 failed, 163 skipped (database integration), 992 total (run with SDK 10.0.102 + CA1707 suppression; upstream requires 10.0.202)
+- `grep '/api/' libs/leave/src/lib` (non-spec) -- 0 matches
+- Nav comparison: shell leaveNavGroups matches standalone sidebar shell.ts 1:1 (7 groups, 20 items)
+- Auth bridge: JWT bearer scheme with context.Fail() verified, GLOBAL_JWT_PREFIXES includes /leave-app/api/
+- All shell touch points confirmed: tsconfig alias, app.routes, proxy.conf, server.js, shell.component, dashboard card, POS-API module/role, azure-pipelines.yml Leave_API job
+- **Live end-to-end NOT exercised** (per hard rules)
+
+**Resolved since Pass 1:**
+- Pipeline: Leave_API job now exists in azure-pipelines.yml
+- POS-API: 'leave' module code and 'Leave' role are registered
+
+**Still needs human decisions:**
+- Database scripts 00-27 must be applied by a DBA
+- Script 00 is destructive to legacy EMS Leave Setup page
+- Payroll overlap with HR & Payroll V3 migration needs confirmation
+- Auth adaptation needs sign-off
+- .NET SDK 10.0.202 not installed locally (10.0.102 used; build passes via rollForward but tests need CA1707 suppression)
+
+**Last-synced standalone commit:** `a28a412fb3c08db2081a5409a7fb8dd472b5398e`
+
+### 2026-12-07 -- Fix: screens with date fields were blank (do not revert)
+
+`libs/leave/src/lib/routes.ts` now wraps the pages (`LEAVE_PAGES`) in `LEAVE_ROUTES` with the date providers the
+standalone registers in `app.config.ts` (`provideNativeDateAdapter`, `DayFirstDateAdapter`, `MAT_DATE_LOCALE`)
+plus `MatDialog`, so dialogs use the same adapter. Keep this wrapper on every sync.

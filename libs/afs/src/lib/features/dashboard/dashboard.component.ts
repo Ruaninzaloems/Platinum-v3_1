@@ -1,7 +1,8 @@
-import { Component, OnInit, ChangeDetectionStrategy, ChangeDetectorRef, effect, inject } from '@angular/core';
+import { Component, OnInit, OnDestroy, ChangeDetectionStrategy, ChangeDetectorRef, effect, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
+import { Subscription } from 'rxjs';
 import { MatCardModule } from '@angular/material/card';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
@@ -28,7 +29,7 @@ import { DashboardData } from '../../core/models/interfaces';
   templateUrl: './dashboard.component.html',
   styleUrl: './dashboard.component.css'
 })
-export class DashboardComponent implements OnInit {
+export class DashboardComponent implements OnInit, OnDestroy {
   data: DashboardData | null = null;
   loading = true;
   error: string | null = null;
@@ -39,6 +40,12 @@ export class DashboardComponent implements OnInit {
 
   retryCount = 0;
   private maxAutoRetries = 2;   // fail fast to the empty/unavailable state when the backend is down
+  /** Longest the skeletons may stay up before the error state (with Retry) replaces them. */
+  private readonly loadDeadlineMs = 28000;
+  private deadline?: ReturnType<typeof setTimeout>;
+  private retryTimer?: ReturnType<typeof setTimeout>;
+  private backendWait?: Subscription;
+  private request?: Subscription;
 
   selectedPeriod = 'full_year';
   periodOptions = PeriodFilterService.PERIOD_OPTIONS;
@@ -57,14 +64,15 @@ export class DashboardComponent implements OnInit {
 
   ngOnInit() {
     this.retryCount = 0;
+    this.startDeadline();
     // Short backend wait: when AFS is healthy /health answers instantly; when it's
     // down, give up after ~4s and show the empty/unavailable state rather than
     // polling for 90s (so the dashboard loads fast even with no AFS data).
-    this.api.waitForBackend(4000).subscribe({
+    this.backendWait = this.api.waitForBackend(4000).subscribe({
       next: (ready) => {
         if (ready) {
           this.initialLoadDone = true;
-          this.loadDashboard();
+          this.fetchDashboard();
         } else {
           this.autoRetryWithDelay();
         }
@@ -80,21 +88,52 @@ export class DashboardComponent implements OnInit {
       this.loading = true;
       this.cdr.markForCheck();
       const delay = Math.min(3000 + (this.retryCount * 1000), 8000);
-      setTimeout(() => this.loadDashboard(), delay);
+      this.retryTimer = setTimeout(() => this.fetchDashboard(), delay);
     } else {
+      clearTimeout(this.deadline);
       this.error = 'Server is still starting up. Click Retry to try again.';
       this.loading = false;
       this.cdr.markForCheck();
     }
   }
 
+  ngOnDestroy() {
+    this.cancelLoad();
+  }
+
+  private cancelLoad() {
+    clearTimeout(this.deadline);
+    clearTimeout(this.retryTimer);
+    this.backendWait?.unsubscribe();
+    this.request?.unsubscribe();
+  }
+
+  private startDeadline() {
+    clearTimeout(this.deadline);
+    this.deadline = setTimeout(() => {
+      this.cancelLoad();
+      this.error = 'The dashboard is taking too long to load. Click Retry to try again.';
+      this.loading = false;
+      this.cdr.markForCheck();
+    }, this.loadDeadlineMs);
+  }
+
   loadDashboard() {
+    this.cancelLoad();
+    this.startDeadline();
+    this.fetchDashboard();
+  }
+
+  private fetchDashboard() {
+    clearTimeout(this.retryTimer);
+    this.request?.unsubscribe();
     this.loading = true;
     this.error = null;
     this.cdr.markForCheck();
     const url = PeriodFilterService.appendPeriodToUrl('/reports/dashboard', this.selectedPeriod);
-    this.api.get<DashboardData>(url, undefined, { timeout: 60000 }).subscribe({
+    this.request = this.api.get<DashboardData>(url, undefined, { timeout: 20000 }).subscribe({
       next: (data) => {
+        clearTimeout(this.deadline);
         this.data = data;
         this.loading = false;
         this.retryCount = 0;
@@ -112,6 +151,7 @@ export class DashboardComponent implements OnInit {
         if (this.retryCount < this.maxAutoRetries && (status === 0 || status === 500 || status === 502 || status === 503 || status === 504 || err?.name === 'TimeoutError')) {
           this.autoRetryWithDelay();
         } else {
+          clearTimeout(this.deadline);
           if (status === 0 || status === 502 || status === 503 || status === 504) {
             this.error = 'Server is unavailable. It may be restarting — click Retry in a moment.';
           } else if (status === 500) {

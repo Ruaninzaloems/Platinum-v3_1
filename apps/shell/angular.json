@@ -30,7 +30,8 @@
               "../../libs/budget/src/lib/_budget-global.scss",
               "../../libs/assets/src/lib/_assets-global.scss",
               "../../libs/ins/src/lib/_ins-global.scss",
-              "../../libs/overtime/src/lib/_overtime-global.scss"
+              "../../libs/overtime/src/lib/_overtime-global.scss",
+              "../../libs/shared/styles/src/lib/_page-heading.scss"
             ],
             "scripts": [],
             "allowedCommonJsDependencies": ["chart.js", "xlsx", "leaflet"]

@@ -573,6 +573,9 @@ type AppModule = 'home' | 'assets' | 'scm' | 'pos' | 'payroll' | 'idp' | 'insigh
           </mat-menu>
         </header>
         <main class="content-area">
+          @if (scmPageTitle(); as title) {
+            <h1 class="shell-page-title">{{ title }}</h1>
+          }
           <router-outlet />
         </main>
       </div>
@@ -684,6 +687,19 @@ type AppModule = 'home' | 'assets' | 'scm' | 'pos' | 'payroll' | 'idp' | 'insigh
 export class ShellComponent implements OnInit, OnDestroy {
   sidenavCollapsed = signal(false);
   activeModule = signal<AppModule>('home');
+  private currentUrl = signal('');
+
+  // Most SCM pages have no heading of their own (the standalone app showed the title in its own toolbar),
+  // so the shell shows the active menu item's label. _page-heading.scss hides it on a page that has an h1.
+  scmPageTitle = computed(() => {
+    const path = this.currentUrl().split(/[?#]/)[0];
+    if (!path.startsWith('/scm/')) return '';
+    const page = path.slice('/scm'.length);
+    const item = this.scmNavGroups
+      .flatMap(group => group.items)
+      .find(i => i.route !== '/supplier-portal' && (page === i.route || page.startsWith(i.route + '/')));
+    return item?.label ?? '';
+  });
   private expandedGroups = signal<Set<string>>(new Set(['API Config']));
   private routeSub!: Subscription;
 
@@ -768,6 +784,7 @@ export class ShellComponent implements OnInit, OnDestroy {
   });
 
   private syncModuleFromUrl(url: string) {
+    this.currentUrl.set(url);
     let mod: AppModule = 'home';
     if (url.startsWith('/assets')) mod = 'assets';
     else if (url.startsWith('/scm')) mod = 'scm';

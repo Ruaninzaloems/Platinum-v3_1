@@ -2,6 +2,7 @@ import { Component, inject, signal, computed, OnInit, OnDestroy } from '@angular
 import { CommonModule } from '@angular/common';
 import { Router, RouterLink } from '@angular/router';
 import { MatIconModule } from '@angular/material/icon';
+import { MonoTypeOperatorFunction, retry, timeout } from 'rxjs';
 import { DashboardService } from '../../core/services/dashboard.service';
 import { DashboardSummaryDto, PayrollCyclesResponseDto } from '../../core/models/dashboard.model';
 import { UserContextService } from '../../core/services/user-context.service';
@@ -20,6 +21,11 @@ interface NotificationCard {
 }
 
 const POLL_INTERVAL_MS = 60_000;
+
+/** Rides out a cold-starting API (503) with two retries, and gives up before 30 s so skeletons never run on. */
+function withDeadline<T>(): MonoTypeOperatorFunction<T> {
+  return source => source.pipe(retry({ count: 2, delay: 3000 }), timeout(25_000));
+}
 
 @Component({
   selector: 'app-dashboard',
@@ -96,7 +102,8 @@ const POLL_INTERVAL_MS = 60_000;
       } @else if (error()) {
         <div class="state-box state-error">
           <mat-icon>error_outline</mat-icon>
-          <p>Could not load your dashboard. Please refresh the page.</p>
+          <p>Could not load your dashboard.</p>
+          <button type="button" class="retry-btn" (click)="retry()">Retry</button>
         </div>
       } @else if (noPermissions()) {
         <div class="state-box state-locked">
@@ -134,6 +141,13 @@ const POLL_INTERVAL_MS = 60_000;
       }
 
       <!-- Current Payroll Cycles -->
+      @if (!loading() && !error() && cyclesError() && !cycles()) {
+        <div class="cycles-card">
+          <h2 class="cycles-title">Current Payroll Cycles</h2>
+          <p class="cycles-empty">Could not load the payroll cycles.</p>
+          <button type="button" class="retry-btn" (click)="retry()">Retry</button>
+        </div>
+      }
       @if (!loading() && !error() && cycles()) {
         <div class="cycles-card">
           <div class="cycles-header">
@@ -195,7 +209,7 @@ const POLL_INTERVAL_MS = 60_000;
       gap: 14px;
       background: #fff;
       border: 1px solid #e2e8f0;
-      border-radius: 10px;
+      border-radius: 12px;
       padding: 16px 20px;
     }
     .stat-icon {
@@ -238,9 +252,6 @@ const POLL_INTERVAL_MS = 60_000;
       gap: 16px;
     }
     .dashboard-title {
-      font-size: 22px;
-      font-weight: 700;
-      color: #1e293b;
       margin: 0 0 6px;
     }
     .dashboard-subtitle {
@@ -288,7 +299,7 @@ const POLL_INTERVAL_MS = 60_000;
       background: #fff;
       border: 1px solid #e2e8f0;
       border-left: 4px solid var(--border-color, #e2e8f0);
-      border-radius: 10px;
+      border-radius: 12px;
       padding: 20px;
       display: flex;
       align-items: flex-start;
@@ -410,6 +421,17 @@ const POLL_INTERVAL_MS = 60_000;
     .state-clear mat-icon { color: #22c55e; }
     .state-locked mat-icon { color: #94a3b8; }
     .state-error mat-icon  { color: #ef4444; }
+    .retry-btn {
+      margin-top: 8px;
+      padding: 8px 18px;
+      border: 1px solid #cbd5e1;
+      border-radius: 8px;
+      background: #fff;
+      color: #1e293b;
+      font: 600 13px Inter, sans-serif;
+      cursor: pointer;
+    }
+    .retry-btn:hover { background: #f8fafc; }
 
     /* Payroll Cycles card */
     .cycles-card {
@@ -502,6 +524,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
   readonly refreshing = signal(false);
   readonly summary    = signal<DashboardSummaryDto | null>(null);
   readonly cycles     = signal<PayrollCyclesResponseDto | null>(null);
+  readonly cyclesError = signal(false);
   readonly lastUpdated = signal<Date | null>(null);
 
   readonly skeletons = [1, 2, 3];
@@ -643,14 +666,22 @@ export class DashboardComponent implements OnInit, OnDestroy {
     document.removeEventListener('visibilitychange', this.onVisibilityChange);
   }
 
+  retry(): void {
+    this.error.set(false);
+    this.cyclesError.set(false);
+    this.loading.set(true);
+    this.fetchAll(false);
+  }
+
   private fetchAll(background: boolean): void {
     if (background) this.refreshing.set(true);
 
-    this.dashboardSvc.getSummary().subscribe({
+    this.dashboardSvc.getSummary().pipe(withDeadline()).subscribe({
       next: s => {
         this.summary.set(s);
         this.lastUpdated.set(new Date());
-        if (!background) this.loading.set(false);
+        this.error.set(false);
+        this.loading.set(false);
         this.refreshing.set(false);
       },
       error: () => {
@@ -662,9 +693,12 @@ export class DashboardComponent implements OnInit, OnDestroy {
       }
     });
 
-    this.dashboardSvc.getPayrollCycles().subscribe({
-      next: c => this.cycles.set(c),
-      error: () => { /* cycles panel stays hidden on error — non-critical */ }
+    this.dashboardSvc.getPayrollCycles().pipe(withDeadline()).subscribe({
+      next: c => {
+        this.cycles.set(c);
+        this.cyclesError.set(false);
+      },
+      error: () => this.cyclesError.set(true)
     });
   }
 

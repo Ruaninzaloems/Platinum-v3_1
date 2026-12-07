@@ -143,7 +143,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
       error: () => { this.loading = false; this.cdr.detectChanges(); }
     });
 
-    this.api.getRaw<any>('/workflows/pending').pipe(catchError(() => of(null))).subscribe({
+    this.api.getRaw<any>('/notifications/workflows/pending').pipe(catchError(() => of(null))).subscribe({
       next: (res) => {
         if (res && res.data) {
           this.workflowCount = Array.isArray(res.data) ? res.data.length : (parseInt(res.data.count) || 0);

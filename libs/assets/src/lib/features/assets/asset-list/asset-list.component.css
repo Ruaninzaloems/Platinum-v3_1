@@ -1,0 +1,9 @@
+/* Wide register: the table scrolls inside its own box, which is kept short enough that the horizontal
+   scrollbar stays on screen. The header row and the Asset ID column stay in view while scrolling. */
+div:has(> table.data-table) { max-height: max(320px, calc(100vh - 240px)); overflow: auto; }
+table.data-table thead th { position: sticky; top: 0; z-index: 2; }
+table.data-table th:first-child,
+table.data-table td:first-child { position: sticky; left: 0; box-shadow: 1px 0 0 #e2e8f0; }
+table.data-table td:first-child { z-index: 1; background: #fff; }
+table.data-table thead th:first-child { z-index: 3; }
+table.data-table tbody tr:hover td:first-child { background: #f8fafc; }

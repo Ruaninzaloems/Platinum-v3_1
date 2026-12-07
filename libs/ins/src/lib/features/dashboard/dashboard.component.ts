@@ -95,7 +95,7 @@ const TAB_VALUES: readonly DashboardTab[] = ['overview', 'trend', 'tables', 'org
   styles: [`
     .page { max-width: 1280px; }
     .crumb { font-size: 13px; color: var(--plat-muted); }
-    .page__title { font-size: 28px; font-weight: 700; margin: 4px 0 4px; }
+    .page__title { margin: 4px 0 4px; }
     .page__sub { color: var(--plat-muted); margin: 0 0 18px; }
     .head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
     .head__controls { display: inline-flex; align-items: center; gap: 16px; flex-wrap: wrap; }
@@ -106,7 +106,8 @@ const TAB_VALUES: readonly DashboardTab[] = ['overview', 'trend', 'tables', 'org
       background: #fff; font-size: 13px; font-weight: 600; color: #1e293b; cursor: pointer;
     }
 
-    .tabs { display: flex; gap: 20px; border-bottom: 1px solid var(--plat-border); margin-bottom: 18px; overflow-x: auto; }
+    /* Wraps rather than scrolls, so no tab is hidden off the right edge on narrower screens. */
+    .tabs { display: flex; flex-wrap: wrap; gap: 0 20px; border-bottom: 1px solid var(--plat-border); margin-bottom: 18px; }
     .tabs__tab {
       display: inline-flex; align-items: center; gap: 6px;
       background: transparent; border: 0; padding: 10px 2px;

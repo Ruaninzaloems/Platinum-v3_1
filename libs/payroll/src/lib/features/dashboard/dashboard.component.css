@@ -92,3 +92,9 @@
 .cs-trial-locked { background: #fef3c7; color: #d97706; }
 .cs-finalised { background: #dbeafe; color: #2563eb; }
 .cs-no-period { background: #f1f5f9; color: #cbd5e1; }
+
+/* The shared payroll .kpi-card is a row (icon beside content). These cards stack header, value and note,
+   so without this the note is pushed past the right edge of the card. */
+.kpi-card { flex-direction: column; align-items: stretch; gap: 0; min-width: 0; }
+.kpi-header { gap: 12px; }
+.kpi-sub { overflow-wrap: anywhere; }

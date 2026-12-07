@@ -25,7 +25,7 @@
 .page-container { padding: 24px; max-width: 1440px; margin: 0 auto; }
 .page-header {
   display: flex; justify-content: space-between; align-items: center; margin-bottom: 24px;
-  h1 { font-size: 28px; font-weight: 700; color: var(--platinum-text); margin: 0; }
+  h1 { margin: 0; }
   .subtitle { font-size: 14px; color: var(--platinum-text-muted); margin-top: 4px; }
 }
 .page-actions { display: flex; gap: 8px; align-items: center; }
